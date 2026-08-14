@@ -1,0 +1,19 @@
+# test.py
+import asyncio
+from aiogram import Bot, Dispatcher, types
+from aiogram.filters import Command
+
+BOT_TOKEN = "8513520533:AAHUtXGfHR-YzajGyw5s1Oj-62DmYm-2muI"
+
+bot = Bot(token=BOT_TOKEN)
+dp = Dispatcher()
+
+@dp.message(Command("start"))
+async def start(msg: types.Message):
+    await msg.answer("✅ Bot Working! Token Valid!")
+
+async def main():
+    print("Test bot starting...")
+    await dp.start_polling(bot)
+
+asyncio.run(main())

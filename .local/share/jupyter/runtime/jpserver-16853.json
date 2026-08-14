@@ -1,0 +1,13 @@
+{
+  "base_url": "/",
+  "hostname": "0.0.0.0",
+  "password": false,
+  "pid": 16853,
+  "port": 8869,
+  "root_dir": "/",
+  "secure": false,
+  "sock": "",
+  "token": "9d4c004547aebb9ded68b8550d2bcf88ad2d3c85ba441cd3",
+  "url": "http://0.0.0.0:8869/",
+  "version": "2.20.0"
+}

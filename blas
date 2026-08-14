@@ -1,0 +1,627 @@
+	import telebot
+import requests
+import json
+import time
+import re
+import os
+import threading
+from datetime import datetime
+from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
+import pandas as pd
+from io import BytesIO
+
+# =================================================
+# CONFIGURATION
+# =================================================
+
+BOT_TOKEN = "8434134360:AAEQ3CWPUK_FgIGlrxiw-bxVijtOZnbGV6c"
+OWNER_ID = 7651030474
+
+bot = telebot.TeleBot(BOT_TOKEN)
+
+# Store user sessions
+user_sessions = {}
+processing_status = {}
+user_stats = {}
+
+# =================================================
+# HELPER FUNCTIONS
+# =================================================
+
+def extract_urls_from_text(text):
+    """Extract all Firebase URLs from text"""
+    pattern = r'https?://[a-zA-Z0-9-]+\.(?:firebaseio\.com|web\.app|firebaseapp\.com)[^\s]*'
+    urls = re.findall(pattern, text)
+    return urls
+
+def parse_file_content(content):
+    """Parse URLs from file content"""
+    urls = []
+    lines = content.split('\n')
+    
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+            
+        # Remove numbering like "1 | " or "1. "
+        if '|' in line:
+            line = line.split('|', 1)[1].strip()
+        elif '.' in line and line[0].isdigit():
+            parts = line.split('.', 1)
+            if parts[0].isdigit():
+                line = parts[1].strip()
+        
+        # Extract URL
+        extracted = extract_urls_from_text(line)
+        if extracted:
+            urls.extend(extracted)
+    
+    # Remove duplicates
+    return list(set(urls))
+
+def check_firebase_status(url):
+    """Check Firebase DB status and device counts"""
+    try:
+        # Normalize URL
+        clean_url = url
+        if not clean_url.endswith('.json'):
+            if clean_url.endswith('/'):
+                clean_url = clean_url + '.json'
+            else:
+                clean_url = clean_url + '/.json'
+        
+        start_time = time.time()
+        response = requests.get(clean_url, timeout=15)
+        response_time = round((time.time() - start_time) * 1000)
+        
+        if response.status_code == 200:
+            data = response.json()
+            
+            if not data:
+                return {
+                    'url': url,
+                    'status': '✅ Accessible',
+                    'total_devices': 0,
+                    'online': 0,
+                    'offline': 0,
+                    'online_percent': '0%',
+                    'response_time': f'{response_time}ms',
+                    'error': None,
+                    'data_type': 'Empty'
+                }
+            
+            total = 0
+            online = 0
+            offline = 0
+            device_details = {}
+            
+            # Parse data
+            if isinstance(data, dict):
+                for key, value in data.items():
+                    total += 1
+                    is_online = False
+                    
+                    if isinstance(value, dict):
+                        # Check various status fields
+                        status_field = value.get('status', value.get('online', value.get('isOnline', value.get('active', ''))))
+                        last_seen = value.get('last_seen', value.get('timestamp', value.get('lastSeen', '')))
+                        
+                        # Determine status
+                        if isinstance(status_field, bool):
+                            is_online = status_field
+                        elif isinstance(status_field, str):
+                            is_online = status_field.lower() in ['online', 'true', 'active', '1', 'yes', 'on']
+                        elif isinstance(status_field, (int, float)):
+                            is_online = status_field == 1
+                        else:
+                            # Check last_seen timestamp
+                            if last_seen:
+                                try:
+                                    if isinstance(last_seen, (int, float)):
+                                        if last_seen > 1e12:
+                                            last_seen = last_seen / 1000
+                                        is_online = (time.time() - last_seen) < 300
+                                    elif isinstance(last_seen, str):
+                                        for fmt in ['%Y-%m-%d %H:%M:%S', '%Y-%m-%dT%H:%M:%S', '%Y-%m-%d']:
+                                            try:
+                                                dt = datetime.strptime(last_seen, fmt)
+                                                is_online = (datetime.now() - dt).seconds < 300
+                                                break
+                                            except:
+                                                continue
+                                except:
+                                    pass
+                        
+                        device_details[key] = {
+                            'status': 'Online' if is_online else 'Offline',
+                            'last_seen': last_seen if last_seen else 'N/A'
+                        }
+                            
+                    elif isinstance(value, (str, bool, int)):
+                        is_online = str(value).lower() in ['online', 'true', 'active', '1', 'yes']
+                    
+                    if is_online:
+                        online += 1
+                    else:
+                        offline += 1
+            
+            return {
+                'url': url,
+                'status': '✅ Accessible',
+                'total_devices': total,
+                'online': online,
+                'offline': offline,
+                'online_percent': f"{round((online/total)*100, 1) if total > 0 else 0}%",
+                'response_time': f'{response_time}ms',
+                'error': None,
+                'data_type': 'Devices',
+                'device_details': device_details
+            }
+        else:
+            return {
+                'url': url,
+                'status': f'❌ Error {response.status_code}',
+                'total_devices': 0,
+                'online': 0,
+                'offline': 0,
+                'online_percent': '0%',
+                'response_time': f'{response_time}ms',
+                'error': f'HTTP {response.status_code}',
+                'data_type': 'Error'
+            }
+            
+    except requests.exceptions.Timeout:
+        return {
+            'url': url,
+            'status': '⏰ Timeout',
+            'total_devices': 0,
+            'online': 0,
+            'offline': 0,
+            'online_percent': '0%',
+            'response_time': 'Timeout',
+            'error': 'Request timeout (15s)',
+            'data_type': 'Error'
+        }
+    except requests.exceptions.ConnectionError:
+        return {
+            'url': url,
+            'status': '🌐 Connection Error',
+            'total_devices': 0,
+            'online': 0,
+            'offline': 0,
+            'online_percent': '0%',
+            'response_time': 'N/A',
+            'error': 'Connection failed',
+            'data_type': 'Error'
+        }
+    except json.JSONDecodeError:
+        return {
+            'url': url,
+            'status': '📄 Invalid JSON',
+            'total_devices': 0,
+            'online': 0,
+            'offline': 0,
+            'online_percent': '0%',
+            'response_time': 'N/A',
+            'error': 'Invalid JSON response',
+            'data_type': 'Error'
+        }
+    except Exception as e:
+        return {
+            'url': url,
+            'status': '❌ Error',
+            'total_devices': 0,
+            'online': 0,
+            'offline': 0,
+            'online_percent': '0%',
+            'response_time': 'N/A',
+            'error': str(e)[:50],
+            'data_type': 'Error'
+        }
+
+def process_multiple_urls(urls, user_id):
+    """Process multiple URLs with progress tracking"""
+    results = []
+    total_urls = len(urls)
+    
+    for i, url in enumerate(urls, 1):
+        processing_status[user_id] = {
+            'current': i,
+            'total': total_urls,
+            'current_url': url,
+            'progress': round((i/total_urls) * 100, 1)
+        }
+        
+        result = check_firebase_status(url)
+        results.append(result)
+        time.sleep(0.3)
+    
+    if user_id in processing_status:
+        del processing_status[user_id]
+    
+    user_stats[user_id] = {
+        'last_check': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+        'total_urls': total_urls,
+        'results': results
+    }
+    
+    return results
+
+def generate_summary(results):
+    """Generate summary report"""
+    total = len(results)
+    accessible = sum(1 for r in results if '✅' in r['status'])
+    errors = total - accessible
+    total_devices = sum(r['total_devices'] for r in results)
+    total_online = sum(r['online'] for r in results)
+    total_offline = sum(r['offline'] for r in results)
+    
+    times = [r['response_time'] for r in results if 'ms' in str(r['response_time'])]
+    avg_time = 'N/A'
+    if times:
+        try:
+            avg_ms = sum(int(t.replace('ms', '')) for t in times) / len(times)
+            avg_time = f'{round(avg_ms)}ms'
+        except:
+            pass
+    
+    msg = "📊 **Bulk URL Report Summary**\n"
+    msg += "═" * 30 + "\n"
+    msg += f"📌 **Total URLs Checked:** `{total}`\n"
+    msg += f"✅ **Accessible:** `{accessible}`\n"
+    msg += f"❌ **Errors:** `{errors}`\n"
+    msg += f"📈 **Success Rate:** `{round((accessible/total)*100, 1) if total > 0 else 0}%`\n"
+    msg += "─" * 30 + "\n"
+    msg += f"🖥️ **Total Devices Found:** `{total_devices}`\n"
+    msg += f"🟢 **Total Online:** `{total_online}`\n"
+    msg += f"🔴 **Total Offline:** `{total_offline}`\n"
+    msg += f"📈 **Overall Online %:** `{round((total_online/total_devices)*100, 1) if total_devices > 0 else 0}%`\n"
+    msg += "─" * 30 + "\n"
+    msg += f"⚡ **Avg Response Time:** `{avg_time}`\n"
+    msg += f"⏰ **Checked:** `{datetime.now().strftime('%H:%M:%S')}`\n"
+    msg += "═" * 30
+    
+    return msg
+
+def generate_table(results):
+    """Generate detailed table"""
+    msg = "📋 **Detailed URL Status**\n"
+    msg += "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+    msg += "`# | Status | Devices | Online | Offline | Time`\n"
+    msg += "───┼────────┼─────────┼────────┼─────────┼──────\n"
+    
+    show_count = min(15, len(results))
+    for i in range(show_count):
+        r = results[i]
+        status_icon = "✅" if "✅" in r['status'] else "❌"
+        msg += f"`{str(i+1).ljust(2)}│ {status_icon}   │ {str(r['total_devices']).ljust(6)}│ {str(r['online']).ljust(6)}│ {str(r['offline']).ljust(7)}│ {r['response_time']}`\n"
+    
+    if len(results) > 15:
+        msg += f"\n`... and {len(results) - 15} more URLs`"
+    
+    return msg
+
+def generate_excel(results, filename="firebase_report.xlsx"):
+    """Generate Excel file from results"""
+    data = []
+    for r in results:
+        data.append({
+            'URL': r['url'],
+            'Status': r['status'],
+            'Total Devices': r['total_devices'],
+            'Online': r['online'],
+            'Offline': r['offline'],
+            'Online %': r['online_percent'],
+            'Response Time': r['response_time'],
+            'Error': r['error'] if r['error'] else 'No Error',
+            'Data Type': r.get('data_type', 'Unknown')
+        })
+    
+    df = pd.DataFrame(data)
+    
+    output = BytesIO()
+    with pd.ExcelWriter(output, engine='openpyxl') as writer:
+        df.to_excel(writer, index=False, sheet_name='Device Status')
+        
+        summary_data = {
+            'Metric': ['Total URLs', 'Accessible', 'Errors', 'Success Rate', 
+                      'Total Devices', 'Total Online', 'Total Offline', 'Overall Online %'],
+            'Value': [
+                len(results),
+                sum(1 for r in results if '✅' in r['status']),
+                sum(1 for r in results if '❌' in r['status']),
+                f"{round((sum(1 for r in results if '✅' in r['status'])/len(results))*100, 1) if results else 0}%",
+                sum(r['total_devices'] for r in results),
+                sum(r['online'] for r in results),
+                sum(r['offline'] for r in results),
+                f"{round((sum(r['online'] for r in results)/sum(r['total_devices'] for r in results))*100, 1) if sum(r['total_devices'] for r in results) > 0 else 0}%"
+            ]
+        }
+        pd.DataFrame(summary_data).to_excel(writer, index=False, sheet_name='Summary')
+        
+        for sheet_name in writer.sheets:
+            worksheet = writer.sheets[sheet_name]
+            for column in worksheet.columns:
+                max_length = 0
+                column_letter = column[0].column_letter
+                for cell in column:
+                    try:
+                        if len(str(cell.value)) > max_length:
+                            max_length = len(str(cell.value))
+                    except:
+                        pass
+                adjusted_width = min(max_length + 2, 50)
+                worksheet.column_dimensions[column_letter].width = adjusted_width
+    
+    output.seek(0)
+    return output
+
+# =================================================
+# BOT COMMANDS
+# =================================================
+
+@bot.message_handler(commands=['start'])
+def send_welcome(message):
+    welcome_msg = (
+        "🚀 **Bulk Firebase Device Monitor Bot**\n\n"
+        "Hi! 👋\n\n"
+        "**📤 How to use:**\n"
+        "1. Send a .txt file with Firebase URLs\n"
+        "2. Or paste multiple URLs directly\n\n"
+        "**📝 File Format:**\n"
+        "```\n"
+        "https://project1.firebaseio.com\n"
+        "https://project2.firebaseio.com\n"
+        "```\n\n"
+        "**Commands:**\n"
+        "/start - Show this message\n"
+        "/help - Get help\n"
+        "/status - Check progress\n"
+        "/stats - Your statistics\n"
+        "/clear - Clear data\n"
+        "/cancel - Cancel task"
+    )
+    bot.reply_to(message, welcome_msg, parse_mode='Markdown')
+
+@bot.message_handler(commands=['help'])
+def send_help(message):
+    help_msg = (
+        "📖 **Help & Instructions**\n\n"
+        "**Supported:**\n"
+        "• Plain URLs (one per line)\n"
+        "• Numbered URLs (1 | URL)\n"
+        "• .txt files only\n"
+        "• Max 500 URLs\n\n"
+        "**Commands:**\n"
+        "/status - Check progress\n"
+        "/stats - Your statistics\n"
+        "/clear - Clear data\n"
+        "/cancel - Cancel task"
+    )
+    bot.reply_to(message, help_msg, parse_mode='Markdown')
+
+@bot.message_handler(commands=['status'])
+def show_status(message):
+    user_id = message.from_user.id
+    status = processing_status.get(user_id)
+    
+    if status:
+        msg = (
+            "📊 **Processing Status**\n\n"
+            f"🔄 **Progress:** `{status['current']}/{status['total']}`\n"
+            f"📈 **Percentage:** `{status['progress']}%`\n"
+            f"📍 **Current URL:** \n"
+            f"`{status['current_url']}`\n\n"
+            "⏳ Please wait..."
+        )
+        bot.reply_to(message, msg, parse_mode='Markdown')
+    else:
+        bot.reply_to(message, "❌ No active task", parse_mode='Markdown')
+
+@bot.message_handler(commands=['stats'])
+def show_user_stats(message):
+    user_id = message.from_user.id
+    stats = user_stats.get(user_id)
+    
+    if stats:
+        results = stats['results']
+        total = len(results)
+        accessible = sum(1 for r in results if '✅' in r['status'])
+        total_devices = sum(r['total_devices'] for r in results)
+        total_online = sum(r['online'] for r in results)
+        
+        msg = (
+            "📊 **Your Statistics**\n\n"
+            f"📌 **Last Check:** `{stats['last_check']}`\n"
+            f"📄 **URLs Checked:** `{total}`\n"
+            f"✅ **Accessible:** `{accessible}`\n"
+            f"🖥️ **Devices Found:** `{total_devices}`\n"
+            f"🟢 **Total Online:** `{total_online}`"
+        )
+        bot.reply_to(message, msg, parse_mode='Markdown')
+    else:
+        bot.reply_to(message, "No stats found", parse_mode='Markdown')
+
+@bot.message_handler(commands=['clear'])
+def clear_data(message):
+    user_id = message.from_user.id
+    if user_id in user_stats:
+        del user_stats[user_id]
+    if user_id in processing_status:
+        del processing_status[user_id]
+    bot.reply_to(message, "✅ Data cleared!", parse_mode='Markdown')
+
+@bot.message_handler(commands=['cancel'])
+def cancel_task(message):
+    user_id = message.from_user.id
+    if user_id in processing_status:
+        del processing_status[user_id]
+        bot.reply_to(message, "✅ Task cancelled!", parse_mode='Markdown')
+    else:
+        bot.reply_to(message, "❌ No active task", parse_mode='Markdown')
+
+# =================================================
+# HANDLE DOCUMENTS
+# =================================================
+
+@bot.message_handler(content_types=['document'])
+def handle_document(message):
+    user_id = message.from_user.id
+    
+    if user_id in processing_status:
+        bot.reply_to(message, "⏳ Task already running! Use /cancel", parse_mode='Markdown')
+        return
+    
+    file_name = message.document.file_name
+    if not file_name.lower().endswith('.txt'):
+        bot.reply_to(message, "❌ Send .txt file only!", parse_mode='Markdown')
+        return
+    
+    if message.document.file_size > 5 * 1024 * 1024:
+        bot.reply_to(message, "❌ File too large! Max 5MB", parse_mode='Markdown')
+        return
+    
+    try:
+        file_info = bot.get_file(message.document.file_id)
+        downloaded_file = bot.download_file(file_info.file_path)
+        content = downloaded_file.decode('utf-8')
+        
+        urls = parse_file_content(content)
+        
+        if not urls:
+            bot.reply_to(message, "❌ No Firebase URLs found!", parse_mode='Markdown')
+            return
+        
+        if len(urls) > 500:
+            bot.reply_to(message, f"⚠️ Max 500 URLs, you have {len(urls)}", parse_mode='Markdown')
+            return
+        
+        processing_msg = bot.reply_to(
+            message, 
+            f"⏳ **Processing {len(urls)} URLs...**\nUse /status to check progress",
+            parse_mode='Markdown'
+        )
+        
+        def process_and_send():
+            try:
+                results = process_multiple_urls(urls, user_id)
+                summary = generate_summary(results)
+                table = generate_table(results)
+                excel_file = generate_excel(results)
+                
+                bot.edit_message_text(
+                    f"✅ **Complete!**\n\n{summary}",
+                    chat_id=message.chat.id,
+                    message_id=processing_msg.message_id,
+                    parse_mode='Markdown'
+                )
+                
+                bot.send_message(message.chat.id, table, parse_mode='Markdown')
+                
+                bot.send_document(
+                    message.chat.id,
+                    ('firebase_status_report.xlsx', excel_file, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+                    caption="📊 **Excel Report**"
+                )
+                
+            except Exception as e:
+                bot.edit_message_text(
+                    f"❌ Error: {str(e)}",
+                    chat_id=message.chat.id,
+                    message_id=processing_msg.message_id,
+                    parse_mode='Markdown'
+                )
+                if user_id in processing_status:
+                    del processing_status[user_id]
+        
+        thread = threading.Thread(target=process_and_send)
+        thread.daemon = True
+        thread.start()
+        
+    except Exception as e:
+        bot.reply_to(message, f"❌ Error: {str(e)}", parse_mode='Markdown')
+
+# =================================================
+# HANDLE TEXT MESSAGES
+# =================================================
+
+@bot.message_handler(func=lambda message: True)
+def handle_text(message):
+    user_id = message.from_user.id
+    text = message.text
+    
+    if user_id in processing_status:
+        bot.reply_to(message, "⏳ Task already running! Use /cancel", parse_mode='Markdown')
+        return
+    
+    urls = extract_urls_from_text(text)
+    
+    if not urls:
+        bot.reply_to(
+            message, 
+            "❌ No Firebase URLs found!\nSend URLs or .txt file",
+            parse_mode='Markdown'
+        )
+        return
+    
+    if len(urls) > 50:
+        bot.reply_to(message, f"⚠️ Max 50 URLs in text, use file for {len(urls)}", parse_mode='Markdown')
+        return
+    
+    processing_msg = bot.reply_to(
+        message,
+        f"⏳ **Processing {len(urls)} URLs...**",
+        parse_mode='Markdown'
+    )
+    
+    def process_and_send():
+        try:
+            results = process_multiple_urls(urls, user_id)
+            summary = generate_summary(results)
+            table = generate_table(results)
+            excel_file = generate_excel(results)
+            
+            bot.edit_message_text(
+                f"✅ **Complete!**\n\n{summary}",
+                chat_id=message.chat.id,
+                message_id=processing_msg.message_id,
+                parse_mode='Markdown'
+            )
+            
+            bot.send_message(message.chat.id, table, parse_mode='Markdown')
+            
+            bot.send_document(
+                message.chat.id,
+                ('firebase_report.xlsx', excel_file, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+                caption="📊 **Excel Report**"
+            )
+            
+        except Exception as e:
+            bot.edit_message_text(
+                f"❌ Error: {str(e)}",
+                chat_id=message.chat.id,
+                message_id=processing_msg.message_id,
+                parse_mode='Markdown'
+            )
+    
+    thread = threading.Thread(target=process_and_send)
+    thread.daemon = True
+    thread.start()
+
+# =================================================
+# RUN BOT
+# =================================================
+
+if __name__ == "__main__":
+    print("=" * 50)
+    print("🚀 Bulk Firebase Monitor Bot Starting...")
+    print("=" * 50)
+    print("✅ Bot is running! Send me a .txt file with URLs!")
+    print("=" * 50)
+    
+    try:
+        bot.polling(none_stop=True, interval=0, timeout=30)
+    except Exception as e:
+        print(f"❌ Error: {e}")
+        time.sleep(5)

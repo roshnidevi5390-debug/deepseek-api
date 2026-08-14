@@ -1,0 +1,288 @@
+  File "/home/ubuntu/vps", line 301
+    result = subprocess.run(f"{ssh_cmd} \"uptime | awk -F'load average:' '{print $2}'\"", shell=True, capture_output=True, text=True)
+                                                                                 ^
+SyntaxError: f-string: expecting '=', or '!', or ':', or '}'
+  File "/home/ubuntu/vps", line 301
+    result = subprocess.run(f"{ssh_cmd} \"uptime | awk -F'load average:' '{print $2}'\"", shell=True, capture_output=True, text=True)
+                                                                                 ^
+SyntaxError: f-string: expecting '=', or '!', or ':', or '}'
+  File "/home/ubuntu/vps", line 301
+    result = subprocess.run(f"{ssh_cmd} \"uptime | awk -F'load average:' '{print $2}'\"", shell=True, capture_output=True, text=True)
+                                                                                 ^
+SyntaxError: f-string: expecting '=', or '!', or ':', or '}'
+  File "/home/ubuntu/vps", line 301
+    result = subprocess.run(f"{ssh_cmd} \"uptime | awk -F'load average:' '{print $2}'\"", shell=True, capture_output=True, text=True)
+                                                                                 ^
+SyntaxError: f-string: expecting '=', or '!', or ':', or '}'
+  File "/home/ubuntu/vps", line 301
+    result = subprocess.run(f"{ssh_cmd} \"uptime | awk -F'load average:' '{print $2}'\"", shell=True, capture_output=True, text=True)
+                                                                                 ^
+SyntaxError: f-string: expecting '=', or '!', or ':', or '}'
+  File "/home/ubuntu/vps", line 301
+    result = subprocess.run(f"{ssh_cmd} \"uptime | awk -F'load average:' '{print $2}'\"", shell=True, capture_output=True, text=True)
+                                                                                 ^
+SyntaxError: f-string: expecting '=', or '!', or ':', or '}'
+  File "/home/ubuntu/vps", line 301
+    result = subprocess.run(f"{ssh_cmd} \"uptime | awk -F'load average:' '{print $2}'\"", shell=True, capture_output=True, text=True)
+                                                                                 ^
+SyntaxError: f-string: expecting '=', or '!', or ':', or '}'
+  File "/home/ubuntu/vps", line 301
+    result = subprocess.run(f"{ssh_cmd} \"uptime | awk -F'load average:' '{print $2}'\"", shell=True, capture_output=True, text=True)
+                                                                                 ^
+SyntaxError: f-string: expecting '=', or '!', or ':', or '}'
+  File "/home/ubuntu/vps", line 301
+    result = subprocess.run(f"{ssh_cmd} \"uptime | awk -F'load average:' '{print $2}'\"", shell=True, capture_output=True, text=True)
+                                                                                 ^
+SyntaxError: f-string: expecting '=', or '!', or ':', or '}'
+  File "/home/ubuntu/vps", line 301
+    result = subprocess.run(f"{ssh_cmd} \"uptime | awk -F'load average:' '{print $2}'\"", shell=True, capture_output=True, text=True)
+                                                                                 ^
+SyntaxError: f-string: expecting '=', or '!', or ':', or '}'
+  File "/home/ubuntu/vps", line 301
+    result = subprocess.run(f"{ssh_cmd} \"uptime | awk -F'load average:' '{print $2}'\"", shell=True, capture_output=True, text=True)
+                                                                                 ^
+SyntaxError: f-string: expecting '=', or '!', or ':', or '}'
+  File "/home/ubuntu/vps", line 301
+    result = subprocess.run(f"{ssh_cmd} \"uptime | awk -F'load average:' '{print $2}'\"", shell=True, capture_output=True, text=True)
+                                                                                 ^
+SyntaxError: f-string: expecting '=', or '!', or ':', or '}'
+  File "/home/ubuntu/vps", line 301
+    result = subprocess.run(f"{ssh_cmd} \"uptime | awk -F'load average:' '{print $2}'\"", shell=True, capture_output=True, text=True)
+                                                                                 ^
+SyntaxError: f-string: expecting '=', or '!', or ':', or '}'
+  File "/home/ubuntu/vps", line 301
+    result = subprocess.run(f"{ssh_cmd} \"uptime | awk -F'load average:' '{print $2}'\"", shell=True, capture_output=True, text=True)
+                                                                                 ^
+SyntaxError: f-string: expecting '=', or '!', or ':', or '}'
+  File "/home/ubuntu/vps", line 301
+    result = subprocess.run(f"{ssh_cmd} \"uptime | awk -F'load average:' '{print $2}'\"", shell=True, capture_output=True, text=True)
+                                                                                 ^
+SyntaxError: f-string: expecting '=', or '!', or ':', or '}'
+  File "/home/ubuntu/vps", line 301
+    result = subprocess.run(f"{ssh_cmd} \"uptime | awk -F'load average:' '{print $2}'\"", shell=True, capture_output=True, text=True)
+                                                                                 ^
+SyntaxError: f-string: expecting '=', or '!', or ':', or '}'
+Traceback (most recent call last):
+  File "/home/ubuntu/vps", line 17, in <module>
+    from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+ModuleNotFoundError: No module named 'telegram'
+Traceback (most recent call last):
+  File "/home/ubuntu/vps", line 17, in <module>
+    from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+ModuleNotFoundError: No module named 'telegram'
+Traceback (most recent call last):
+  File "/home/ubuntu/vps", line 17, in <module>
+    from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+ModuleNotFoundError: No module named 'telegram'
+Traceback (most recent call last):
+  File "/home/ubuntu/vps", line 17, in <module>
+    from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+ModuleNotFoundError: No module named 'telegram'
+Traceback (most recent call last):
+  File "/home/ubuntu/vps", line 17, in <module>
+    from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+ModuleNotFoundError: No module named 'telegram'
+Traceback (most recent call last):
+  File "/home/ubuntu/vps", line 17, in <module>
+    from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+ModuleNotFoundError: No module named 'telegram'
+Traceback (most recent call last):
+  File "/home/ubuntu/vps", line 17, in <module>
+    from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+ModuleNotFoundError: No module named 'telegram'
+Traceback (most recent call last):
+  File "/home/ubuntu/vps", line 17, in <module>
+    from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+ModuleNotFoundError: No module named 'telegram'
+Traceback (most recent call last):
+  File "/home/ubuntu/vps", line 17, in <module>
+    from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+ModuleNotFoundError: No module named 'telegram'
+Traceback (most recent call last):
+  File "/home/ubuntu/vps", line 17, in <module>
+    from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+ModuleNotFoundError: No module named 'telegram'
+Traceback (most recent call last):
+  File "/home/ubuntu/vps", line 17, in <module>
+    from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+ModuleNotFoundError: No module named 'telegram'
+Traceback (most recent call last):
+  File "/home/ubuntu/vps", line 17, in <module>
+    from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+ModuleNotFoundError: No module named 'telegram'
+Traceback (most recent call last):
+  File "/home/ubuntu/vps", line 17, in <module>
+    from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+ModuleNotFoundError: No module named 'telegram'
+Traceback (most recent call last):
+  File "/home/ubuntu/vps", line 17, in <module>
+    from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+ModuleNotFoundError: No module named 'telegram'
+Traceback (most recent call last):
+  File "/home/ubuntu/vps", line 17, in <module>
+    from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+ModuleNotFoundError: No module named 'telegram'
+Traceback (most recent call last):
+  File "/home/ubuntu/vps", line 17, in <module>
+    from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+ModuleNotFoundError: No module named 'telegram'
+python3: can't open file '/home/ubuntu/vps': [Errno 2] No such file or directory
+python3: can't open file '/home/ubuntu/vps': [Errno 2] No such file or directory
+python3: can't open file '/home/ubuntu/vps': [Errno 2] No such file or directory
+python3: can't open file '/home/ubuntu/vps': [Errno 2] No such file or directory
+python3: can't open file '/home/ubuntu/vps': [Errno 2] No such file or directory
+python3: can't open file '/home/ubuntu/vps': [Errno 2] No such file or directory
+python3: can't open file '/home/ubuntu/vps': [Errno 2] No such file or directory
+python3: can't open file '/home/ubuntu/vps': [Errno 2] No such file or directory
+python3: can't open file '/home/ubuntu/vps': [Errno 2] No such file or directory
+python3: can't open file '/home/ubuntu/vps': [Errno 2] No such file or directory
+python3: can't open file '/home/ubuntu/vps': [Errno 2] No such file or directory
+python3: can't open file '/home/ubuntu/vps': [Errno 2] No such file or directory
+python3: can't open file '/home/ubuntu/vps': [Errno 2] No such file or directory
+python3: can't open file '/home/ubuntu/vps': [Errno 2] No such file or directory
+python3: can't open file '/home/ubuntu/vps': [Errno 2] No such file or directory
+python3: can't open file '/home/ubuntu/vps': [Errno 2] No such file or directory
+No error handlers are registered, logging exception.
+Traceback (most recent call last):
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/ext/_application.py", line 1315, in process_update
+    await coroutine
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/ext/_handlers/basehandler.py", line 159, in handle_update
+    return await self.callback(update, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/vps", line 706, in verify_callback
+    await query.edit_message_text(text, parse_mode='HTML', reply_markup=InlineKeyboardMarkup(keyboard))
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/_callbackquery.py", line 269, in edit_message_text
+    return await self._get_message().edit_text(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<11 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/_message.py", line 4473, in edit_text
+    return await self.get_bot().edit_message_text(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<15 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/ext/_extbot.py", line 1763, in edit_message_text
+    return await super().edit_message_text(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<15 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/_bot.py", line 4465, in edit_message_text
+    return await self._send_message(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<11 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/ext/_extbot.py", line 638, in _send_message
+    result = await super()._send_message(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<23 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/_bot.py", line 828, in _send_message
+    result = await self._post(
+             ^^^^^^^^^^^^^^^^^
+    ...<7 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/_bot.py", line 712, in _post
+    return await self._do_post(
+           ^^^^^^^^^^^^^^^^^^^^
+    ...<6 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/ext/_extbot.py", line 378, in _do_post
+    return await super()._do_post(
+           ^^^^^^^^^^^^^^^^^^^^^^^
+    ...<6 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/_bot.py", line 741, in _do_post
+    result = await request.post(
+             ^^^^^^^^^^^^^^^^^^^
+    ...<6 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/request/_baserequest.py", line 198, in post
+    result = await self._request_wrapper(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<7 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/request/_baserequest.py", line 375, in _request_wrapper
+    raise exception
+telegram.error.BadRequest: Message is not modified: specified new message content and reply markup are exactly the same as a current content and reply markup of the message
+No error handlers are registered, logging exception.
+Traceback (most recent call last):
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/ext/_application.py", line 1315, in process_update
+    await coroutine
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/ext/_handlers/basehandler.py", line 159, in handle_update
+    return await self.callback(update, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/vps", line 706, in verify_callback
+    await query.edit_message_text(text, parse_mode='HTML', reply_markup=InlineKeyboardMarkup(keyboard))
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/_callbackquery.py", line 269, in edit_message_text
+    return await self._get_message().edit_text(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<11 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/_message.py", line 4473, in edit_text
+    return await self.get_bot().edit_message_text(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<15 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/ext/_extbot.py", line 1763, in edit_message_text
+    return await super().edit_message_text(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<15 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/_bot.py", line 4465, in edit_message_text
+    return await self._send_message(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<11 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/ext/_extbot.py", line 638, in _send_message
+    result = await super()._send_message(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<23 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/_bot.py", line 828, in _send_message
+    result = await self._post(
+             ^^^^^^^^^^^^^^^^^
+    ...<7 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/_bot.py", line 712, in _post
+    return await self._do_post(
+           ^^^^^^^^^^^^^^^^^^^^
+    ...<6 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/ext/_extbot.py", line 378, in _do_post
+    return await super()._do_post(
+           ^^^^^^^^^^^^^^^^^^^^^^^
+    ...<6 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/_bot.py", line 741, in _do_post
+    result = await request.post(
+             ^^^^^^^^^^^^^^^^^^^
+    ...<6 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/request/_baserequest.py", line 198, in post
+    result = await self._request_wrapper(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<7 lines>...
+    )
+    ^
+  File "/home/ubuntu/.local/lib/python3.14/site-packages/telegram/request/_baserequest.py", line 375, in _request_wrapper
+    raise exception
+telegram.error.BadRequest: Message is not modified: specified new message content and reply markup are exactly the same as a current content and reply markup of the message

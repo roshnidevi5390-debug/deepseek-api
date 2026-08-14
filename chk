@@ -1,0 +1,225 @@
+import os
+import logging
+from datetime import datetime
+from dotenv import load_dotenv
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.ext import Application, CommandHandler, ContextTypes, CallbackQueryHandler
+from pymongo import MongoClient
+import re
+
+# ============================================
+# 🔧 LOAD ENV
+# ============================================
+load_dotenv()
+
+TOKEN = os.getenv("BOT_TOKEN", "8434134360:AAEQ3CWPUK_FgIGlrxiw-bxVijtOZnbGV6c")
+MONGO_URL = os.getenv("MONGO_URL", "mongodb+srv://nobita:admin@cluster0.kw5njgg.mongodb.net/?appName=Cluster0")
+OWNER_ID = int(os.getenv("OWNER_ID", 7651030474))
+
+# ============================================
+# 📊 MONGODB CONNECTION
+# ============================================
+client = MongoClient(MONGO_URL)
+db = client["telegram_accounts_db"]
+accounts_collection = db["accounts"]
+
+# ============================================
+# 📝 LOGGING
+# ============================================
+logging.basicConfig(format='%(asctime)s - %(name)s - %(levelname)s - %(message)s', level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+# ============================================
+# 🎯 FUNCTIONS
+# ============================================
+def add_account(phone, api_id, api_hash, session_name, added_by):
+    account = {
+        "phone": phone,
+        "api_id": api_id,
+        "api_hash": api_hash,
+        "session_name": session_name,
+        "added_by": added_by,
+        "added_date": datetime.now().isoformat(),
+        "status": "active",
+        "last_used": None
+    }
+    accounts_collection.update_one(
+        {"phone": phone},
+        {"$set": account},
+        upsert=True
+    )
+    return True
+
+def get_account(phone):
+    return accounts_collection.find_one({"phone": phone})
+
+def get_all_accounts():
+    return list(accounts_collection.find({}))
+
+def get_account_by_session(session_name):
+    return accounts_collection.find_one({"session_name": session_name})
+
+# ============================================
+# 🤖 BOT COMMANDS
+# ============================================
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    user_id = user.id
+    
+    text = f"""
+🔥 **Telegram Account Manager Bot**
+
+👤 Welcome, {user.first_name}!
+🆔 Your ID: `{user_id}`
+
+📌 **Commands:**
+/add - Add Telegram Account
+/list - List all accounts
+/get - Get account details
+/help - Show this help
+
+🔐 **All data stored in MongoDB**
+    """
+    
+    keyboard = [
+        [InlineKeyboardButton("➕ Add Account", callback_data="add_account")],
+        [InlineKeyboardButton("📋 List Accounts", callback_data="list_accounts")],
+        [InlineKeyboardButton("📥 Get Account", callback_data="get_account")]
+    ]
+    
+    await update.message.reply_text(text, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(keyboard))
+
+async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    text = """
+🔥 **Telegram Account Manager Bot**
+
+📌 **Commands:**
+
+/add - Add Telegram Account
+/list - List all accounts
+/get - Get account details
+/help - Show this help
+
+📝 **Add Account Format:**
+`/add phone api_id api_hash session_name`
+
+Example:
+`/add +919876543210 1234567 your_hash my_session`
+
+📌 **Note:**
+- phone: with country code (+91 for India)
+- api_id: from my.telegram.org
+- api_hash: from my.telegram.org
+- session_name: any name for session file
+
+📥 **Get Account:**
+`/get phone` or `/get session_name`
+    """
+    await update.message.reply_text(text, parse_mode="Markdown")
+
+async def add_account_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    
+    if user_id != OWNER_ID:
+        await update.message.reply_text("❌ You are not authorized to add accounts!")
+        return
+    
+    args = context.args
+    
+    if len(args) < 4:
+        await update.message.reply_text(
+            "❌ **Invalid Format!**\n\n"
+            "Use: `/add phone api_id api_hash session_name`\n\n"
+            "Example: `/add +919876543210 1234567 your_hash my_session`",
+            parse_mode="Markdown"
+        )
+        return
+    
+    phone = args[0]
+    api_id = args[1]
+    api_hash = args[2]
+    session_name = args[3]
+    
+    if not re.match(r'^\+\d{10,15}$', phone):
+        await update.message.reply_text("❌ Invalid phone number! Use format: +919876543210")
+        return
+    
+    existing = get_account(phone)
+    if existing:
+        await update.message.reply_text(f"⚠️ Account {phone} already exists!")
+        return
+    
+    try:
+        add_account(phone, api_id, api_hash, session_name, user_id)
+        await update.message.reply_text(
+            f"✅ **Account Added Successfully!**\n\n"
+            f"📱 Phone: `{phone}`\n"
+            f"🆔 API ID: `{api_id}`\n"
+            f"📛 Session: `{session_name}`\n"
+            f"📅 Added: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+            parse_mode="Markdown"
+        )
+    except Exception as e:
+        await update.message.reply_text(f"❌ Error: {str(e)}")
+
+async def list_accounts(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    
+    if user_id != OWNER_ID:
+        await update.message.reply_text("❌ You are not authorized!")
+        return
+    
+    accounts = get_all_accounts()
+    
+    if not accounts:
+        await update.message.reply_text("📭 No accounts found!")
+        return
+    
+    text = "📋 **Telegram Accounts:**\n\n"
+    for idx, acc in enumerate(accounts, 1):
+        status_emoji = "🟢" if acc.get("status") == "active" else "🔴"
+        text += f"{idx}. {status_emoji} `{acc['phone']}`\n"
+        text += f"   🆔 API ID: `{acc['api_id']}`\n"
+        text += f"   📛 Session: `{acc['session_name']}`\n"
+        text += f"   📅 Added: {acc['added_date'][:10]}\n\n"
+    
+    await update.message.reply_text(text, parse_mode="Markdown")
+
+async def get_account_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    
+    if user_id != OWNER_ID:
+        await update.message.reply_text("❌ You are not authorized!")
+        return
+    
+    args = context.args
+    
+    if len(args) < 1:
+        await update.message.reply_text(
+            "❌ Use: `/get phone` or `/get session_name`\n\n"
+            "Example: `/get +919876543210` or `/get my_session`",
+            parse_mode="Markdown"
+        )
+        return
+    
+    query = args[0]
+    
+    account = get_account(query)
+    if not account:
+        account = get_account_by_session(query)
+    
+    if not account:
+        await update.message.reply_text(f"❌ Account not found for: `{query}`", parse_mode="Markdown")
+        return
+    
+    text = f"""
+📥 **Account Details**
+
+📱 Phone: `{account['phone']}`
+🆔 API ID: `{account['api_id']}`
+📛 API Hash: `{account['api_hash']}`
+📛 Session: `{account['session_name']}`
+📅 Added: `{account['added_date'][:10]}`
+📊 Status: `{account.get('status', 'active')}`
+
+🔧 **Use these credentials to login:**

@@ -1,0 +1,491 @@
+import telebot
+from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardMarkup
+import logging
+import requests
+import json
+import os
+from datetime import datetime
+from PIL import Image
+import io
+
+# ---------- CONFIG ----------
+BOT_TOKEN = "8755254812:AAENJ01ux23yPMGuXLL1N_RNQWm7aHYOMpM"
+OWNER_ID = 7651030474
+AUTHORIZED_USERS = [8801173508, 7651030474]
+
+bot = telebot.TeleBot(BOT_TOKEN)
+logging.basicConfig(level=logging.INFO)
+
+BOTS_DB_FILE = "bots.json"
+
+# ---------- DATABASE ----------
+def load_db(file):
+    if os.path.exists(file):
+        try:
+            with open(file, "r") as f:
+                return json.load(f)
+        except:
+            return {}
+    return {}
+
+def save_db(file, data):
+    with open(file, "w") as f:
+        json.dump(data, f, indent=2)
+
+def load_bots():
+    return load_db(BOTS_DB_FILE)
+
+def save_bots(bots):
+    save_db(BOTS_DB_FILE, bots)
+
+# ---------- AUTH ----------
+def is_authorized(user_id):
+    return user_id == OWNER_ID or user_id in AUTHORIZED_USERS
+
+# ---------- BOT TOKEN FUNCTIONS ----------
+def add_bot(token, name):
+    bots = load_bots()
+    bot_id = str(len(bots) + 1)
+    bots[bot_id] = {
+        "token": token,
+        "name": name,
+        "added": datetime.now().isoformat()
+    }
+    save_bots(bots)
+    return bot_id
+
+def get_bot_by_token(token):
+    bots = load_bots()
+    for bid, data in bots.items():
+        if data["token"] == token:
+            return bid, data
+    return None, None
+
+def delete_bot(bot_id):
+    bots = load_bots()
+    if bot_id in bots:
+        del bots[bot_id]
+        save_bots(bots)
+        return True
+    return False
+
+def get_all_bots():
+    return load_bots()
+
+# ---------- TELEGRAM API ----------
+def call_api(token, method, data=None, files=None):
+    url = f"https://api.telegram.org/bot{token}/{method}"
+    try:
+        if files:
+            response = requests.post(url, data=data, files=files, timeout=30)
+        elif data:
+            response = requests.post(url, json=data, timeout=30)
+        else:
+            response = requests.get(url, timeout=30)
+        return response.json()
+    except Exception as e:
+        return {"ok": False, "description": str(e)}
+
+def set_bot_name(token, name):
+    return call_api(token, "setMyName", data={"name": name})
+
+def set_bot_description(token, description):
+    return call_api(token, "setMyDescription", data={"description": description})
+
+def resize_and_validate_image(image_bytes):
+    """Resize image to square and validate"""
+    try:
+        img = Image.open(io.BytesIO(image_bytes))
+        
+        if img.mode != 'RGB':
+            img = img.convert('RGB')
+        
+        width, height = img.size
+        size = min(width, height)
+        left = (width - size) // 2
+        top = (height - size) // 2
+        right = left + size
+        bottom = top + size
+        img = img.crop((left, top, right, bottom))
+        img = img.resize((512, 512), Image.Resampling.LANCZOS)
+        
+        output = io.BytesIO()
+        img.save(output, format='JPEG', quality=95)
+        return output.getvalue()
+    except Exception as e:
+        logging.error(f"Image processing error: {e}")
+        return None
+
+def set_bot_photo(token, photo_bytes):
+    """Set bot photo with validation and resize"""
+    processed = resize_and_validate_image(photo_bytes)
+    if not processed:
+        return {"ok": False, "description": "Invalid image format"}
+    
+    files = {"photo": ("photo.jpg", processed, "image/jpeg")}
+    return call_api(token, "setMyPhoto", files=files)
+
+def get_bot_me(token):
+    result = call_api(token, "getMe")
+    return result.get("result", {})
+
+def get_bot_name(token):
+    result = call_api(token, "getMyName")
+    return result.get("result", {}).get("name", None)
+
+def get_bot_description(token):
+    result = call_api(token, "getMyDescription")
+    return result.get("result", {}).get("description", None)
+
+# ---------- KEYBOARDS ----------
+def main_menu():
+    markup = ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    markup.row("➕ Add Token", "📋 List Bots")
+    markup.row("👤 Change Name", "📝 Change Bio")
+    markup.row("🖼 Change Pic", "🗑 Remove Bot")
+    markup.row("ℹ️ Bot Info")
+    return markup
+
+def cancel_back_keyboard():
+    markup = InlineKeyboardMarkup(row_width=2)
+    markup.add(
+        InlineKeyboardButton("❌ Cancel", callback_data="cancel"),
+        InlineKeyboardButton("🏠 Back", callback_data="back")
+    )
+    return markup
+
+# ---------- STATE MANAGEMENT ----------
+user_state = {}
+user_data = {}
+
+MAIN = 0
+ADD_TOKEN = 1
+CHANGE_NAME_TOKEN = 2
+CHANGE_NAME_NEW = 3
+CHANGE_BIO_TOKEN = 4
+CHANGE_BIO_NEW = 5
+CHANGE_PIC_TOKEN = 6
+CHANGE_PIC_PHOTO = 7
+REMOVE_BOT = 8
+BOT_INFO = 9
+
+# ---------- HELPERS ----------
+def show_main_menu(chat_id, text=None):
+    if text is None:
+        text = """🤖 **Bot Editor**
+
+Manage your bot's profile easily!
+
+📌 **Features:**
+➕ Add Bot Token
+👤 Change Bot Name
+📝 Change Bot Bio
+🖼 Change Profile Picture
+ℹ️ View Bot Info
+🗑 Remove Bot
+
+Select an option below:"""
+    
+    try:
+        bot.send_message(chat_id, text, reply_markup=main_menu(), parse_mode="Markdown")
+    except:
+        bot.send_message(chat_id, text, reply_markup=main_menu())
+    user_state[chat_id] = MAIN
+
+def cancel_operation(chat_id):
+    user_data.pop(chat_id, None)
+    show_main_menu(chat_id, "❌ Operation cancelled.")
+
+def back_to_menu(chat_id):
+    user_data.pop(chat_id, None)
+    show_main_menu(chat_id, "🏠 Back to main menu.")
+
+# ---------- BOT HANDLERS ----------
+@bot.message_handler(commands=['start', 'menu'])
+def start_menu(message):
+    chat_id = message.chat.id
+    if not is_authorized(chat_id):
+        bot.send_message(chat_id, "❌ You are not authorized to use this bot!")
+        return
+    show_main_menu(chat_id)
+
+@bot.message_handler(func=lambda m: m.text in [
+    "➕ Add Token", "📋 List Bots", "👤 Change Name",
+    "📝 Change Bio", "🖼 Change Pic", "🗑 Remove Bot",
+    "ℹ️ Bot Info"
+])
+def menu_handler(message):
+    chat_id = message.chat.id
+    if not is_authorized(chat_id):
+        bot.send_message(chat_id, "❌ You are not authorized!")
+        return
+    
+    text = message.text
+    
+    if text == "➕ Add Token":
+        bot.send_message(chat_id, "📤 Send the bot token:\nExample: `1234567890:ABCdefGHIjklMNOpqrsTUVwxyz`", 
+                        reply_markup=cancel_back_keyboard(), parse_mode="Markdown")
+        user_state[chat_id] = ADD_TOKEN
+        
+    elif text == "📋 List Bots":
+        bots = get_all_bots()
+        if not bots:
+            bot.send_message(chat_id, "📭 No bots added yet!")
+        else:
+            msg = "📋 **Your Bots**\n━━━━━━━━━━━━━━━━━━━━\n"
+            for bid, data in bots.items():
+                msg += f"🆔 ID: {bid}\n📛 Name: {data['name']}\n📅 Added: {data['added'][:10]}\n━━━━━━━━━━━━━━━━━━━━\n"
+            bot.send_message(chat_id, msg, parse_mode="Markdown")
+        show_main_menu(chat_id)
+        
+    elif text == "👤 Change Name":
+        bot.send_message(chat_id, "📤 Send the bot token:", reply_markup=cancel_back_keyboard())
+        user_state[chat_id] = CHANGE_NAME_TOKEN
+        
+    elif text == "📝 Change Bio":
+        bot.send_message(chat_id, "📤 Send the bot token:", reply_markup=cancel_back_keyboard())
+        user_state[chat_id] = CHANGE_BIO_TOKEN
+        
+    elif text == "🖼 Change Pic":
+        bot.send_message(chat_id, "📤 Send the bot token:", reply_markup=cancel_back_keyboard())
+        user_state[chat_id] = CHANGE_PIC_TOKEN
+        
+    elif text == "🗑 Remove Bot":
+        bot.send_message(chat_id, "📤 Send the bot token to remove:", reply_markup=cancel_back_keyboard())
+        user_state[chat_id] = REMOVE_BOT
+        
+    elif text == "ℹ️ Bot Info":
+        bot.send_message(chat_id, "📤 Send the bot token:", reply_markup=cancel_back_keyboard())
+        user_state[chat_id] = BOT_INFO
+
+# ---------- ADD TOKEN ----------
+@bot.message_handler(func=lambda m: user_state.get(m.chat.id) == ADD_TOKEN)
+def add_token_receive(message):
+    chat_id = message.chat.id
+    if not is_authorized(chat_id):
+        bot.send_message(chat_id, "❌ You are not authorized!")
+        return
+    
+    token = message.text.strip()
+    
+    me = get_bot_me(token)
+    if not me or not me.get('id'):
+        bot.send_message(chat_id, "❌ Invalid token! Bot not found.")
+        show_main_menu(chat_id)
+        return
+    
+    name = me.get('first_name', 'Unnamed')
+    bot_id = add_bot(token, name)
+    bot.send_message(chat_id, f"✅ Bot **{name}** added!\n🆔 ID: {bot_id}", parse_mode="Markdown")
+    show_main_menu(chat_id)
+
+# ---------- CHANGE NAME ----------
+@bot.message_handler(func=lambda m: user_state.get(m.chat.id) == CHANGE_NAME_TOKEN)
+def change_name_token(message):
+    chat_id = message.chat.id
+    if not is_authorized(chat_id):
+        bot.send_message(chat_id, "❌ You are not authorized!")
+        return
+    
+    token = message.text.strip()
+    
+    bid, data = get_bot_by_token(token)
+    if not bid:
+        bot.send_message(chat_id, "❌ Bot not found! Add token first.")
+        show_main_menu(chat_id)
+        return
+    
+    user_data[chat_id] = {"token": token}
+    bot.send_message(chat_id, "✏️ Send the new name:", reply_markup=cancel_back_keyboard())
+    user_state[chat_id] = CHANGE_NAME_NEW
+
+@bot.message_handler(func=lambda m: user_state.get(m.chat.id) == CHANGE_NAME_NEW)
+def change_name_new(message):
+    chat_id = message.chat.id
+    if not is_authorized(chat_id):
+        bot.send_message(chat_id, "❌ You are not authorized!")
+        return
+    
+    new_name = message.text.strip()
+    token = user_data.get(chat_id, {}).get("token")
+    
+    if not token:
+        cancel_operation(chat_id)
+        return
+    
+    resp = set_bot_name(token, new_name)
+    if resp.get("ok"):
+        show_main_menu(chat_id, f"✅ Name changed to: **{new_name}**")
+    else:
+        show_main_menu(chat_id, f"❌ Error: {resp.get('description', 'Unknown')}")
+    user_data.pop(chat_id, None)
+
+# ---------- CHANGE BIO ----------
+@bot.message_handler(func=lambda m: user_state.get(m.chat.id) == CHANGE_BIO_TOKEN)
+def change_bio_token(message):
+    chat_id = message.chat.id
+    if not is_authorized(chat_id):
+        bot.send_message(chat_id, "❌ You are not authorized!")
+        return
+    
+    token = message.text.strip()
+    
+    bid, data = get_bot_by_token(token)
+    if not bid:
+        bot.send_message(chat_id, "❌ Bot not found!")
+        show_main_menu(chat_id)
+        return
+    
+    user_data[chat_id] = {"token": token}
+    bot.send_message(chat_id, "✏️ Send the new bio:", reply_markup=cancel_back_keyboard())
+    user_state[chat_id] = CHANGE_BIO_NEW
+
+@bot.message_handler(func=lambda m: user_state.get(m.chat.id) == CHANGE_BIO_NEW)
+def change_bio_new(message):
+    chat_id = message.chat.id
+    if not is_authorized(chat_id):
+        bot.send_message(chat_id, "❌ You are not authorized!")
+        return
+    
+    new_bio = message.text.strip()
+    token = user_data.get(chat_id, {}).get("token")
+    
+    if not token:
+        cancel_operation(chat_id)
+        return
+    
+    resp = set_bot_description(token, new_bio)
+    if resp.get("ok"):
+        show_main_menu(chat_id, "✅ Bio updated successfully!")
+    else:
+        show_main_menu(chat_id, f"❌ Error: {resp.get('description', 'Unknown')}")
+    user_data.pop(chat_id, None)
+
+# ---------- CHANGE PIC ----------
+@bot.message_handler(func=lambda m: user_state.get(m.chat.id) == CHANGE_PIC_TOKEN)
+def change_pic_token(message):
+    chat_id = message.chat.id
+    if not is_authorized(chat_id):
+        bot.send_message(chat_id, "❌ You are not authorized!")
+        return
+    
+    token = message.text.strip()
+    
+    bid, data = get_bot_by_token(token)
+    if not bid:
+        bot.send_message(chat_id, "❌ Bot not found!")
+        show_main_menu(chat_id)
+        return
+    
+    user_data[chat_id] = {"token": token}
+    bot.send_message(chat_id, "🖼 Send the new photo:", reply_markup=cancel_back_keyboard())
+    user_state[chat_id] = CHANGE_PIC_PHOTO
+
+@bot.message_handler(func=lambda m: user_state.get(m.chat.id) == CHANGE_PIC_PHOTO, content_types=['photo'])
+def change_pic_photo(message):
+    chat_id = message.chat.id
+    if not is_authorized(chat_id):
+        bot.send_message(chat_id, "❌ You are not authorized!")
+        return
+    
+    if not message.photo:
+        bot.send_message(chat_id, "❌ Please send a photo.", reply_markup=cancel_back_keyboard())
+        return
+    
+    token = user_data.get(chat_id, {}).get("token")
+    if not token:
+        cancel_operation(chat_id)
+        return
+    
+    try:
+        file_id = message.photo[-1].file_id
+        file_info = bot.get_file(file_id)
+        downloaded = bot.download_file(file_info.file_path)
+        
+        resp = set_bot_photo(token, downloaded)
+        
+        if resp.get("ok"):
+            show_main_menu(chat_id, "✅ Profile picture updated!")
+        else:
+            show_main_menu(chat_id, f"❌ Error: {resp.get('description', 'Unknown')}")
+    except Exception as e:
+        show_main_menu(chat_id, f"❌ Error: {str(e)}")
+    user_data.pop(chat_id, None)
+
+# ---------- REMOVE BOT ----------
+@bot.message_handler(func=lambda m: user_state.get(m.chat.id) == REMOVE_BOT)
+def remove_bot(message):
+    chat_id = message.chat.id
+    if not is_authorized(chat_id):
+        bot.send_message(chat_id, "❌ You are not authorized!")
+        return
+    
+    token = message.text.strip()
+    bid, data = get_bot_by_token(token)
+    
+    if bid:
+        delete_bot(bid)
+        bot.send_message(chat_id, "✅ Bot removed successfully!")
+    else:
+        bot.send_message(chat_id, "❌ Bot not found!")
+    show_main_menu(chat_id)
+
+# ---------- BOT INFO ----------
+@bot.message_handler(func=lambda m: user_state.get(m.chat.id) == BOT_INFO)
+def bot_info(message):
+    chat_id = message.chat.id
+    if not is_authorized(chat_id):
+        bot.send_message(chat_id, "❌ You are not authorized!")
+        return
+    
+    token = message.text.strip()
+    
+    try:
+        me = get_bot_me(token)
+        if not me or not me.get('id'):
+            bot.send_message(chat_id, "❌ Invalid token!")
+            show_main_menu(chat_id)
+            return
+        
+        name = me.get('first_name', 'N/A')
+        username = me.get('username', 'N/A')
+        bot_id = me.get('id', 'N/A')
+        
+        display_name = get_bot_name(token) or name
+        bio = get_bot_description(token) or "No bio set"
+        
+        info = f"""🤖 **Bot Info**
+━━━━━━━━━━━━━━━━━━━━
+📛 Name: {display_name}
+📛 Username: @{username}
+📝 Bio: {bio}
+🆔 Bot ID: {bot_id}
+━━━━━━━━━━━━━━━━━━━━"""
+        show_main_menu(chat_id, info)
+    except Exception as e:
+        show_main_menu(chat_id, f"❌ Error: {e}")
+    user_data.pop(chat_id, None)
+
+# ---------- CALLBACK ----------
+@bot.callback_query_handler(func=lambda call: call.data in ["cancel", "back"])
+def handle_callback(call):
+    chat_id = call.message.chat.id
+    if call.data == "cancel":
+        cancel_operation(chat_id)
+    else:
+        back_to_menu(chat_id)
+    bot.answer_callback_query(call.id)
+
+# ---------- MAIN ----------
+if __name__ == "__main__":
+    print("="*50)
+    print("🤖 BOT EDITOR")
+    print("="*50)
+    print(f"✅ Owner ID: {OWNER_ID}")
+    print(f"✅ Authorized Users: {AUTHORIZED_USERS}")
+    print("="*50)
+    
+    try:
+        bot.infinity_polling()
+    except Exception as e:
+        print(f"❌ Error: {e}")

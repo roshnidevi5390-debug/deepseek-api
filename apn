@@ -1,0 +1,205 @@
+import telebot
+import requests
+import json
+import time
+import re
+import threading
+from datetime import datetime
+from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
+
+# =================================================
+# CONFIGURATION
+# =================================================
+
+BOT_TOKEN = "8434134360:AAEQ3CWPUK_FgIGlrxiw-bxVijtOZnbGV6c"
+OWNER_ID = 7651030474
+
+bot = telebot.TeleBot(BOT_TOKEN)
+
+# Store data
+user_firebase_urls = {}  # user_id: [urls]
+online_devices_cache = {}  # user_id: {device_id: {"url": "", "status": ""}}
+processing_status = {}
+last_online_count = {}  # user_id: count
+
+# =================================================
+# FIREBASE HELPER FUNCTIONS
+# =================================================
+
+def extract_urls_from_text(text):
+    """Extract all Firebase URLs from text"""
+    pattern = r'https?://[a-zA-Z0-9-]+\.(?:firebaseio\.com|web\.app|firebaseapp\.com)[^\s]*'
+    urls = re.findall(pattern, text)
+    return urls
+
+def parse_file_content(content):
+    """Parse URLs from file content - supports numbering like 1 | url"""
+    urls = []
+    lines = content.split('\n')
+    
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        
+        # Remove numbering like "1 | " or "1. "
+        if '|' in line:
+            line = line.split('|', 1)[1].strip()
+        elif '.' in line and line[0].isdigit():
+            parts = line.split('.', 1)
+            if parts[0].isdigit():
+                line = parts[1].strip()
+        
+        # Extract URL
+        extracted = extract_urls_from_text(line)
+        if extracted:
+            urls.extend(extracted)
+    
+    # Remove duplicates
+    return list(set(urls))
+
+def normalize_url(url):
+    """Normalize Firebase URL"""
+    url = url.strip()
+    if url.endswith('/'):
+        url = url[:-1]
+    return url
+
+def check_firebase_presence(url):
+    """
+    Check online devices from Firebase Realtime Database
+    """
+    try:
+        clean_url = normalize_url(url)
+        if not clean_url.endswith('.json'):
+            clean_url = clean_url + '/.json'
+        
+        response = requests.get(clean_url, timeout=10)
+        
+        if response.status_code == 200:
+            data = response.json()
+            
+            if not data:
+                return {
+                    'success': True,
+                    'online': [],
+                    'error': None
+                }
+            
+            online_list = []
+            
+            # Parse data
+            if isinstance(data, dict):
+                for key, value in data.items():
+                    is_online = False
+                    
+                    if isinstance(value, dict):
+                        # Check various status fields
+                        status_field = value.get('state', value.get('status', value.get('online', value.get('isOnline', ''))))
+                        last_seen = value.get('last_changed', value.get('timestamp', value.get('last_seen', '')))
+                        
+                        # Determine online status
+                        if isinstance(status_field, bool):
+                            is_online = status_field
+                        elif isinstance(status_field, str):
+                            is_online = status_field.lower() in ['online', 'true', 'active', '1', 'yes', 'on']
+                        elif isinstance(status_field, (int, float)):
+                            is_online = status_field == 1
+                        else:
+                            # Check last_seen
+                            if last_seen:
+                                try:
+                                    if isinstance(last_seen, (int, float)):
+                                        if last_seen > 1e12:
+                                            last_seen = last_seen / 1000
+                                        is_online = (time.time() - last_seen) < 300
+                                    elif isinstance(last_seen, str):
+                                        for fmt in ['%Y-%m-%d %H:%M:%S', '%Y-%m-%dT%H:%M:%S', '%Y-%m-%d']:
+                                            try:
+                                                dt = datetime.strptime(last_seen, fmt)
+                                                is_online = (datetime.now() - dt).seconds < 300
+                                                break
+                                            except:
+                                                continue
+                                except:
+                                    pass
+                        
+                        if is_online:
+                            online_list.append(key)
+                            
+                    elif isinstance(value, (str, bool, int)):
+                        is_online = str(value).lower() in ['online', 'true', 'active', '1', 'yes']
+                        if is_online:
+                            online_list.append(key)
+            
+            return {
+                'success': True,
+                'online': online_list,
+                'error': None
+            }
+        else:
+            return {
+                'success': False,
+                'online': [],
+                'error': f"HTTP {response.status_code}"
+            }
+            
+    except requests.exceptions.Timeout:
+        return {
+            'success': False,
+            'online': [],
+            'error': "Timeout"
+        }
+    except requests.exceptions.ConnectionError:
+        return {
+            'success': False,
+            'online': [],
+            'error': "Connection Error"
+        }
+    except Exception as e:
+        return {
+            'success': False,
+            'online': [],
+            'error': str(e)
+        }
+
+def get_all_online_devices(user_id):
+    """Get all online devices from all user's Firebase URLs"""
+    all_online = {}
+    
+    if user_id not in user_firebase_urls:
+        return all_online
+    
+    for url in user_firebase_urls[user_id]:
+        result = check_firebase_presence(url)
+        
+        if result['success']:
+            for device_id in result['online']:
+                all_online[device_id] = {
+                    'url': url
+                }
+    
+    return all_online
+
+# =================================================
+# BOT COMMANDS
+# =================================================
+
+@bot.message_handler(commands=['start'])
+def send_welcome(message):
+    welcome_msg = """
+🔥 **Firebase SMS Bot**
+
+Hi! 👋
+
+**Commands:**
+/upload - Upload .txt file with URLs
+/add - Add single URL
+/remove - Remove URL
+/list - Show all URLs  
+/online - Show online devices
+/sendall - Send SMS to all online devices
+/clear - Clear all data
+/help - Help
+
+**📝 File Format (fire.txt):**

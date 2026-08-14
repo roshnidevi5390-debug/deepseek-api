@@ -1,0 +1,194 @@
+import os, logging, re
+from datetime import datetime
+from dotenv import load_dotenv
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.ext import Application, CommandHandler, ContextTypes, CallbackQueryHandler, ConversationHandler, MessageHandler, filters
+from pymongo import MongoClient
+from telethon import TelegramClient, errors
+
+load_dotenv()
+
+TOKEN = os.getenv("BOT_TOKEN", "8434134360:AAEQ3CWPUK_FgIGlrxiw-bxVijtOZnbGV6c")
+MONGO_URL = os.getenv("MONGO_URL", "mongodb+srv://nobita:admin@cluster0.kw5njgg.mongodb.net/?appName=Cluster0")
+OWNER_ID = int(os.getenv("OWNER_ID", 7651030474))
+
+client = MongoClient(MONGO_URL)
+db = client["telegram_accounts_db"]
+sessions_collection = db["sessions"]
+
+logging.basicConfig(format='%(asctime)s - %(name)s - %(levelname)s - %(message)s', level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+PHONE, OTP, TWOFA = range(3)
+temp_data = {}
+
+def save_session(phone, session_string, added_by):
+    data = {
+        "phone": phone,
+        "session_string": session_string,
+        "added_by": added_by,
+        "added_date": datetime.now().isoformat(),
+        "status": "active"
+    }
+    sessions_collection.update_one({"phone": phone}, {"$set": data}, upsert=True)
+    return True
+
+def get_session(phone):
+    return sessions_collection.find_one({"phone": phone})
+
+def get_all_sessions():
+    return list(sessions_collection.find({}))
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    text = f"🔥 **Telegram Account Manager Bot**\n\n👤 Welcome, {user.first_name}!\n\n📌 **Commands:**\n/add - Add Telegram Account (OTP + 2FA)\n/list - List all accounts\n/get - Get account session\n/help - Show this help\n\n🔐 **All sessions stored in MongoDB**"
+    keyboard = [
+        [InlineKeyboardButton("➕ Add Account", callback_data="add_account")],
+        [InlineKeyboardButton("📋 List Accounts", callback_data="list_accounts")],
+        [InlineKeyboardButton("📥 Get Session", callback_data="get_account")]
+    ]
+    await update.message.reply_text(text, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(keyboard))
+
+async def add_account_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    if user_id != OWNER_ID:
+        await update.message.reply_text("❌ You are not authorized!")
+        return ConversationHandler.END
+    await update.message.reply_text("📱 **Add Telegram Account**\n\nSend your phone number with country code:\nExample: `+919876543210`", parse_mode="Markdown")
+    return PHONE
+
+async def add_account_phone(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    phone = update.message.text.strip()
+    if not re.match(r'^\+\d{10,15}$', phone):
+        await update.message.reply_text("❌ Invalid phone number! Use: +919876543210")
+        return PHONE
+    temp_data[update.effective_user.id] = {"phone": phone}
+    await update.message.reply_text(f"📱 Phone: `{phone}`\n\n⏳ Connecting to Telegram...")
+    try:
+        client_telethon = TelegramClient(f"sessions/{phone}", api_id=6, api_hash="eb06d4abfb49dc3eeb1aeb98ae0f581e")
+        await client_telethon.connect()
+        await client_telethon.send_code_request(phone)
+        temp_data[update.effective_user.id]["client"] = client_telethon
+        await update.message.reply_text(f"✅ OTP sent to `{phone}`\n\nSend the OTP code:", parse_mode="Markdown")
+        return TWOFA
+    except errors.PhoneNumberInvalidError:
+        await update.message.reply_text("❌ Invalid phone number!")
+        return ConversationHandler.END
+    except Exception as e:
+        await update.message.reply_text(f"❌ Error: {str(e)}")
+        return ConversationHandler.END
+
+async def add_account_twofa(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    code = update.message.text.strip()
+    client_telethon = temp_data[user_id]["client"]
+    phone = temp_data[user_id]["phone"]
+    try:
+        await client_telethon.sign_in(phone, code)
+        session_string = client_telethon.session.save()
+        save_session(phone, session_string, user_id)
+        await update.message.reply_text(f"✅ **Account Added Successfully!**\n\n📱 Phone: `{phone}`\n📅 Added: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n💾 Session saved in MongoDB!", parse_mode="Markdown")
+        return ConversationHandler.END
+    except errors.SessionPasswordNeededError:
+        await update.message.reply_text("🔐 **2FA Enabled!**\n\nSend your 2FA password:", parse_mode="Markdown")
+        return TWOFA
+    except errors.PhoneCodeInvalidError:
+        await update.message.reply_text("❌ Invalid OTP! Try again:")
+        return TWOFA
+    except Exception as e:
+        await update.message.reply_text(f"❌ Error: {str(e)}")
+        return ConversationHandler.END
+
+async def add_account_twofa_password(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    password = update.message.text.strip()
+    client_telethon = temp_data[user_id]["client"]
+    phone = temp_data[user_id]["phone"]
+    try:
+        await client_telethon.sign_in(password=password)
+        session_string = client_telethon.session.save()
+        save_session(phone, session_string, user_id)
+        await update.message.reply_text(f"✅ **Account Added Successfully!**\n\n📱 Phone: `{phone}`\n📅 Added: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n💾 Session saved in MongoDB!", parse_mode="Markdown")
+        return ConversationHandler.END
+    except Exception as e:
+        await update.message.reply_text(f"❌ Error: {str(e)}")
+        return ConversationHandler.END
+
+async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text("❌ Cancelled!")
+    return ConversationHandler.END
+
+async def list_accounts(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    if user_id != OWNER_ID:
+        await update.message.reply_text("❌ You are not authorized!")
+        return
+    sessions = get_all_sessions()
+    if not sessions:
+        await update.message.reply_text("📭 No accounts found!")
+        return
+    text = "📋 **Telegram Accounts (Sessions):**\n\n"
+    for idx, acc in enumerate(sessions, 1):
+        status = "🟢" if acc.get("status") == "active" else "🔴"
+        text += f"{idx}. {status} `{acc['phone']}`\n   📅 Added: {acc['added_date'][:10]}\n\n"
+    await update.message.reply_text(text, parse_mode="Markdown")
+
+async def get_session_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    if user_id != OWNER_ID:
+        await update.message.reply_text("❌ You are not authorized!")
+        return
+    args = context.args
+    if len(args) < 1:
+        await update.message.reply_text("❌ Use: `/get phone`\nExample: `/get +919876543210`", parse_mode="Markdown")
+        return
+    phone = args[0]
+    session_data = get_session(phone)
+    if not session_data:
+        await update.message.reply_text(f"❌ Session not found for: `{phone}`", parse_mode="Markdown")
+        return
+    text = f"📥 **Session Details**\n\n📱 Phone: `{session_data['phone']}`\n📅 Added: `{session_data['added_date'][:10]}`\n📊 Status: `{session_data.get('status', 'active')}`\n\n🔧 **Session String:**\n```\n{session_data['session_string']}\n```"
+    await update.message.reply_text(text, parse_mode="Markdown")
+
+async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    text = "🔥 **Telegram Account Manager Bot**\n\n📌 **Commands:**\n/add - Add Telegram Account (OTP + 2FA)\n/list - List all accounts\n/get - Get session string\n/help - Show this help\n\n📝 **Add Flow:**\n1. Send phone number\n2. Enter OTP\n3. Enter 2FA (if enabled)"
+    await update.message.reply_text(text, parse_mode="Markdown")
+
+async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    data = query.data
+    if data == "add_account":
+        await add_account_start(update, context)
+    elif data == "list_accounts":
+        await list_accounts(update, context)
+    elif data == "get_account":
+        await query.edit_message_text("📥 **Get Session**\n\nUse: `/get phone`\nExample: `/get +919876543210`", parse_mode="Markdown")
+
+def main():
+    app = Application.builder().token(TOKEN).build()
+    conv_handler = ConversationHandler(
+        entry_points=[CommandHandler("add", add_account_start), CallbackQueryHandler(handle_callbacks, pattern="add_account")],
+        states={
+            PHONE: [MessageHandler(filters.TEXT & ~filters.COMMAND, add_account_phone)],
+            TWOFA: [MessageHandler(filters.TEXT & ~filters.COMMAND, add_account_twofa)]
+        },
+        fallbacks=[CommandHandler("cancel", cancel)]
+    )
+    app.add_handler(conv_handler)
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("help", help_cmd))
+    app.add_handler(CommandHandler("list", list_accounts))
+    app.add_handler(CommandHandler("get", get_session_cmd))
+    app.add_handler(CallbackQueryHandler(handle_callbacks))
+    print("="*50)
+    print("🤖 TELEGRAM ACCOUNT MANAGER BOT (OTP + 2FA)")
+    print("="*50)
+    print(f"✅ Bot Token: {TOKEN[:20]}...")
+    print(f"✅ MongoDB: Connected")
+    print(f"✅ Owner ID: {OWNER_ID}")
+    print("="*50)
+    app.run_polling()
+
+if __name__ == "__main__":
+    main()

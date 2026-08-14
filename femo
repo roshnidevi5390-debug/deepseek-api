@@ -1,0 +1,567 @@
+import os
+import logging
+import asyncio
+from datetime import datetime
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, InputFile
+from telegram.ext import Application, CommandHandler, ContextTypes, CallbackQueryHandler, ConversationHandler, MessageHandler, filters
+from telegram.error import BadRequest, TimedOut, NetworkError
+import requests
+import io
+import time
+import json
+
+# ============================================
+# 🔧 CONFIG
+# ============================================
+TOKEN = "8755254812:AAENJ01ux23yPMGuXLL1N_RNQWm7aHYOMpM"
+OWNER_ID = 7651030474
+AUTHORIZED_USERS = [8801173508]
+
+logging.basicConfig(
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    level=logging.INFO
+)
+logger = logging.getLogger(__name__)
+
+# Conversation states
+TOKEN_INPUT, NAME_INPUT, BIO_INPUT, PHOTO_INPUT = range(4)
+temp_data = {}
+bot_tokens = {}
+
+# ============================================
+# 🔐 AUTH
+# ============================================
+def is_authorized(user_id):
+    return user_id == OWNER_ID or user_id in AUTHORIZED_USERS
+
+# ============================================
+# 🔧 BOT API FUNCTIONS (WITH RETRY)
+# ============================================
+def api_request(method, token, data=None, files=None, retries=3):
+    """Make API request with retry logic"""
+    url = f"https://api.telegram.org/bot{token}/{method}"
+    for attempt in range(retries):
+        try:
+            if files:
+                response = requests.post(url, files=files, timeout=30, data=data)
+            else:
+                response = requests.post(url, json=data, timeout=15)
+            
+            if response.status_code == 200:
+                result = response.json()
+                if result.get("ok"):
+                    return result
+                else:
+                    error = result.get("description", "Unknown error")
+                    if "bot token" in error.lower() or "not found" in error.lower():
+                        return {"ok": False, "error": "Invalid token"}
+                    if "rate" in error.lower():
+                        time.sleep(2)
+                        continue
+            return {"ok": False, "error": f"HTTP {response.status_code}"}
+        except requests.exceptions.Timeout:
+            if attempt < retries - 1:
+                time.sleep(1)
+                continue
+            return {"ok": False, "error": "Timeout"}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+    return {"ok": False, "error": "Max retries exceeded"}
+
+def get_bot_info(bot_token):
+    """Get bot info with validation"""
+    result = api_request("getMe", bot_token)
+    if result.get("ok"):
+        return result.get("result")
+    return None
+
+def update_bot_name(bot_token, new_name):
+    """Update bot name"""
+    result = api_request("setMyName", bot_token, {"name": new_name})
+    return result.get("ok", False)
+
+def update_bot_bio(bot_token, new_bio):
+    """Update bot bio/description"""
+    result = api_request("setMyDescription", bot_token, {"description": new_bio})
+    return result.get("ok", False)
+
+def update_bot_photo(bot_token, photo_bytes):
+    """Update bot photo"""
+    files = {"photo": ("photo.jpg", photo_bytes, "image/jpeg")}
+    result = api_request("setMyPhoto", bot_token, files=files)
+    return result.get("ok", False)
+
+def delete_bot_photo(bot_token):
+    """Delete bot photo"""
+    result = api_request("deleteMyPhoto", bot_token)
+    return result.get("ok", False)
+
+def get_bot_photo(bot_token):
+    """Get bot photo"""
+    result = api_request("getMyPhoto", bot_token)
+    return result.get("ok", False)
+
+# ============================================
+# 🤖 BOT COMMANDS
+# ============================================
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    if not is_authorized(user.id):
+        await update.message.reply_text("❌ You are not authorized to use this bot!")
+        return
+    
+    text = """
+🤖 **Bot Editor Pro**
+
+Manage all your bots from one place!
+
+📌 **Commands:**
+/token - Add bot token
+/list - List all bots
+/edit - Edit selected bot
+/help - Help menu
+
+🔧 **Features:**
+✔️ Edit Bot Name
+✔️ Edit Bot Bio/Description
+✔️ Change Profile Photo
+✔️ Delete Profile Photo
+✔️ View Bot Info
+"""
+    keyboard = [
+        [InlineKeyboardButton("➕ Add Token", callback_data="add_token")],
+        [InlineKeyboardButton("📋 List Bots", callback_data="list_bots")],
+        [InlineKeyboardButton("✏️ Edit Bot", callback_data="edit_bot")]
+    ]
+    await update.message.reply_text(text, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(keyboard))
+
+async def add_token_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    if not is_authorized(user.id):
+        await update.message.reply_text("❌ You are not authorized!")
+        return ConversationHandler.END
+    
+    await update.message.reply_text(
+        "📝 **Add Bot Token**\n\n"
+        "Send me the bot token:\n"
+        "Example: `1234567890:ABCdefGHIjklMNOpqrsTUVwxyz`\n\n"
+        "⚠️ Make sure the token is valid and the bot is not deleted.",
+        parse_mode="Markdown"
+    )
+    return TOKEN_INPUT
+
+async def add_token_receive(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    token = update.message.text.strip()
+    
+    # Send processing message
+    status_msg = await update.message.reply_text("⏳ Validating token...")
+    
+    # Validate token
+    bot_info = get_bot_info(token)
+    if not bot_info:
+        await status_msg.edit_text(
+            "❌ **Invalid Bot Token!**\n\n"
+            "Possible reasons:\n"
+            "• Token is wrong or expired\n"
+            "• Bot was deleted\n"
+            "• Token format is incorrect\n\n"
+            "Please check and try again.",
+            parse_mode="Markdown"
+        )
+        return TOKEN_INPUT
+    
+    bot_id = bot_info["id"]
+    
+    # Check if already exists
+    if bot_id in bot_tokens:
+        await status_msg.edit_text(
+            f"⚠️ Bot `{bot_info.get('first_name')}` is already added!",
+            parse_mode="Markdown"
+        )
+        return TOKEN_INPUT
+    
+    # Save token
+    bot_tokens[bot_id] = {
+        "token": token,
+        "name": bot_info.get("first_name", "Unknown"),
+        "username": bot_info.get("username", "Unknown"),
+        "is_bot": bot_info.get("is_bot", True),
+        "added_date": datetime.now().isoformat()
+    }
+    
+    await status_msg.edit_text(
+        f"✅ **Bot Added Successfully!**\n\n"
+        f"🤖 Name: {bot_info.get('first_name', 'Unknown')}\n"
+        f"📛 Username: @{bot_info.get('username', 'Unknown')}\n"
+        f"🆔 ID: `{bot_id}`\n\n"
+        f"Use `/edit` to edit this bot.",
+        parse_mode="Markdown"
+    )
+    return ConversationHandler.END
+
+async def list_bots(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    if not is_authorized(user.id):
+        await update.message.reply_text("❌ You are not authorized!")
+        return
+    
+    if not bot_tokens:
+        await update.message.reply_text("📭 No bots added yet!\nUse `/token` to add one.")
+        return
+    
+    text = "📋 **Your Bots:**\n\n"
+    for bot_id, bot in bot_tokens.items():
+        text += f"🤖 {bot['name']}\n"
+        text += f"   📛 @{bot['username']}\n"
+        text += f"   🆔 `{bot_id}`\n"
+        text += f"   📅 Added: {bot['added_date'][:10]}\n\n"
+    
+    await update.message.reply_text(text, parse_mode="Markdown")
+
+async def edit_bot_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    if not is_authorized(user.id):
+        await update.message.reply_text("❌ You are not authorized!")
+        return
+    
+    if not bot_tokens:
+        await update.message.reply_text("📭 No bots added yet!\nUse `/token` to add one.")
+        return
+    
+    keyboard = []
+    for bot_id, bot in bot_tokens.items():
+        keyboard.append([InlineKeyboardButton(
+            f"🤖 {bot['name']} (@{bot['username']})",
+            callback_data=f"edit_bot_{bot_id}"
+        )])
+    
+    await update.message.reply_text(
+        "✏️ **Select a bot to edit:**",
+        parse_mode="Markdown",
+        reply_markup=InlineKeyboardMarkup(keyboard)
+    )
+
+async def edit_bot_menu(update: Update, context: ContextTypes.DEFAULT_TYPE, bot_id):
+    query = update.callback_query
+    await query.answer()
+    
+    bot = bot_tokens.get(bot_id)
+    if not bot:
+        await query.edit_message_text("❌ Bot not found!")
+        return
+    
+    context.user_data["editing_bot_id"] = bot_id
+    
+    text = f"""
+✏️ **Editing:** {bot['name']}
+
+📛 Username: @{bot['username']}
+🆔 ID: `{bot_id}`
+
+**Select option:**
+"""
+    keyboard = [
+        [InlineKeyboardButton("📝 Edit Name", callback_data=f"edit_name_{bot_id}")],
+        [InlineKeyboardButton("📄 Edit Bio", callback_data=f"edit_bio_{bot_id}")],
+        [InlineKeyboardButton("🖼️ Edit Photo", callback_data=f"edit_photo_{bot_id}")],
+        [InlineKeyboardButton("🗑️ Delete Photo", callback_data=f"del_photo_{bot_id}")],
+        [InlineKeyboardButton("ℹ️ Bot Info", callback_data=f"bot_info_{bot_id}")],
+        [InlineKeyboardButton("🔙 Back", callback_data="back_to_edit")]
+    ]
+    await query.edit_message_text(text, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(keyboard))
+
+async def bot_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    
+    bot_id = int(query.data.split("_")[2])
+    bot = bot_tokens.get(bot_id)
+    
+    if not bot:
+        await query.edit_message_text("❌ Bot not found!")
+        return
+    
+    token = bot["token"]
+    info = get_bot_info(token)
+    
+    if info:
+        text = f"""
+ℹ️ **Bot Information**
+
+🤖 Name: {info.get('first_name', 'N/A')}
+📛 Username: @{info.get('username', 'N/A')}
+🆔 ID: `{info.get('id', 'N/A')}`
+🤖 Is Bot: {info.get('is_bot', False)}
+📅 Added: {bot['added_date'][:10]}
+"""
+    else:
+        text = f"""
+⚠️ **Bot Information Unavailable**
+
+🤖 Name: {bot['name']}
+📛 Username: @{bot['username']}
+🆔 ID: `{bot_id}`
+📅 Added: {bot['added_date'][:10]}
+
+⚠️ Bot might be deleted or token expired.
+"""
+    
+    keyboard = [[InlineKeyboardButton("🔙 Back", callback_data=f"edit_bot_{bot_id}")]]
+    await query.edit_message_text(text, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(keyboard))
+
+async def edit_name_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    
+    bot_id = int(query.data.split("_")[2])
+    context.user_data["editing_bot_id"] = bot_id
+    
+    await query.edit_message_text(
+        "📝 **Edit Bot Name**\n\n"
+        "Send the new name for the bot:",
+        parse_mode="Markdown"
+    )
+    return NAME_INPUT
+
+async def edit_name_receive(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    new_name = update.message.text.strip()
+    bot_id = context.user_data.get("editing_bot_id")
+    
+    if not bot_id or bot_id not in bot_tokens:
+        await update.message.reply_text("❌ Bot not found!")
+        return ConversationHandler.END
+    
+    bot = bot_tokens[bot_id]
+    token = bot["token"]
+    
+    status_msg = await update.message.reply_text("⏳ Updating name...")
+    
+    success = update_bot_name(token, new_name)
+    if success:
+        bot_tokens[bot_id]["name"] = new_name
+        await status_msg.edit_text(f"✅ **Bot name updated to:** `{new_name}`", parse_mode="Markdown")
+    else:
+        await status_msg.edit_text("❌ Failed to update bot name! Make sure token is valid.")
+    
+    return ConversationHandler.END
+
+async def edit_bio_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    
+    bot_id = int(query.data.split("_")[2])
+    context.user_data["editing_bot_id"] = bot_id
+    
+    await query.edit_message_text(
+        "📄 **Edit Bot Bio**\n\n"
+        "Send the new bio for the bot:",
+        parse_mode="Markdown"
+    )
+    return BIO_INPUT
+
+async def edit_bio_receive(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    new_bio = update.message.text.strip()
+    bot_id = context.user_data.get("editing_bot_id")
+    
+    if not bot_id or bot_id not in bot_tokens:
+        await update.message.reply_text("❌ Bot not found!")
+        return ConversationHandler.END
+    
+    bot = bot_tokens[bot_id]
+    token = bot["token"]
+    
+    status_msg = await update.message.reply_text("⏳ Updating bio...")
+    
+    success = update_bot_bio(token, new_bio)
+    if success:
+        await status_msg.edit_text("✅ **Bot bio updated!**", parse_mode="Markdown")
+    else:
+        await status_msg.edit_text("❌ Failed to update bot bio!")
+    
+    return ConversationHandler.END
+
+async def edit_photo_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    
+    bot_id = int(query.data.split("_")[2])
+    context.user_data["editing_bot_id"] = bot_id
+    
+    await query.edit_message_text(
+        "🖼️ **Edit Bot Photo**\n\n"
+        "Send a photo to set as the bot's profile picture.\n\n"
+        "📌 Requirements:\n"
+        "• Square image\n"
+        "• At least 100x100 pixels\n"
+        "• Max 5MB",
+        parse_mode="Markdown"
+    )
+    return PHOTO_INPUT
+
+async def edit_photo_receive(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    bot_id = context.user_data.get("editing_bot_id")
+    
+    if not bot_id or bot_id not in bot_tokens:
+        await update.message.reply_text("❌ Bot not found!")
+        return ConversationHandler.END
+    
+    if not update.message.photo:
+        await update.message.reply_text("❌ Please send a photo!")
+        return PHOTO_INPUT
+    
+    bot = bot_tokens[bot_id]
+    token = bot["token"]
+    
+    status_msg = await update.message.reply_text("⏳ Uploading photo...")
+    
+    try:
+        photo_file = await update.message.photo[-1].get_file()
+        photo_bytes = await photo_file.download_as_bytearray()
+        
+        success = update_bot_photo(token, photo_bytes)
+        if success:
+            await status_msg.edit_text("✅ **Bot photo updated successfully!**", parse_mode="Markdown")
+        else:
+            await status_msg.edit_text(
+                "❌ Failed to update bot photo!\n\n"
+                "Possible reasons:\n"
+                "• Photo not square\n"
+                "• Photo too small (min 100x100)\n"
+                "• Photo too large (max 5MB)",
+                parse_mode="Markdown"
+            )
+    except Exception as e:
+        await status_msg.edit_text(f"❌ Error: {str(e)}")
+    
+    return ConversationHandler.END
+
+async def delete_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    
+    bot_id = int(query.data.split("_")[2])
+    
+    if bot_id not in bot_tokens:
+        await query.edit_message_text("❌ Bot not found!")
+        return
+    
+    bot = bot_tokens[bot_id]
+    token = bot["token"]
+    
+    status_msg = await query.edit_message_text("⏳ Deleting photo...")
+    
+    success = delete_bot_photo(token)
+    if success:
+        await status_msg.edit_text("✅ **Bot photo deleted successfully!**", parse_mode="Markdown")
+    else:
+        await status_msg.edit_text("❌ Failed to delete bot photo!")
+
+async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text("❌ Cancelled!")
+    return ConversationHandler.END
+
+async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    text = """
+🤖 **Bot Editor Pro**
+
+📌 **Commands:**
+/token - Add bot token
+/list - List all bots
+/edit - Edit selected bot
+/help - Help menu
+
+🔧 **Features:**
+✔️ Edit Bot Name
+✔️ Edit Bot Bio/Description
+✔️ Change Profile Photo
+✔️ Delete Profile Photo
+✔️ View Bot Info
+
+📝 **How to use:**
+1. `/token` → Send bot token
+2. `/edit` → Select bot
+3. Choose option (Name/Bio/Photo)
+4. Send new value
+"""
+    await update.message.reply_text(text, parse_mode="Markdown")
+
+async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    
+    data = query.data
+    
+    if data == "add_token":
+        await add_token_start(update, context)
+    elif data == "list_bots":
+        await list_bots(update, context)
+    elif data == "edit_bot":
+        await edit_bot_start(update, context)
+    elif data == "back_to_edit":
+        await edit_bot_start(update, context)
+    elif data.startswith("edit_bot_"):
+        bot_id = int(data.split("_")[2])
+        await edit_bot_menu(update, context, bot_id)
+    elif data.startswith("edit_name_"):
+        await edit_name_start(update, context)
+    elif data.startswith("edit_bio_"):
+        await edit_bio_start(update, context)
+    elif data.startswith("edit_photo_"):
+        await edit_photo_start(update, context)
+    elif data.startswith("del_photo_"):
+        await delete_photo(update, context)
+    elif data.startswith("bot_info_"):
+        await bot_info(update, context)
+
+def main():
+    app = Application.builder().token(TOKEN).build()
+    
+    # Conversation handlers
+    token_conv = ConversationHandler(
+        entry_points=[CommandHandler("token", add_token_start), CallbackQueryHandler(handle_callbacks, pattern="add_token")],
+        states={TOKEN_INPUT: [MessageHandler(filters.TEXT & ~filters.COMMAND, add_token_receive)]},
+        fallbacks=[CommandHandler("cancel", cancel)]
+    )
+    
+    name_conv = ConversationHandler(
+        entry_points=[CallbackQueryHandler(handle_callbacks, pattern="^edit_name_")],
+        states={NAME_INPUT: [MessageHandler(filters.TEXT & ~filters.COMMAND, edit_name_receive)]},
+        fallbacks=[CommandHandler("cancel", cancel)]
+    )
+    
+    bio_conv = ConversationHandler(
+        entry_points=[CallbackQueryHandler(handle_callbacks, pattern="^edit_bio_")],
+        states={BIO_INPUT: [MessageHandler(filters.TEXT & ~filters.COMMAND, edit_bio_receive)]},
+        fallbacks=[CommandHandler("cancel", cancel)]
+    )
+    
+    photo_conv = ConversationHandler(
+        entry_points=[CallbackQueryHandler(handle_callbacks, pattern="^edit_photo_")],
+        states={PHOTO_INPUT: [MessageHandler(filters.PHOTO, edit_photo_receive)]},
+        fallbacks=[CommandHandler("cancel", cancel)]
+    )
+    
+    app.add_handler(token_conv)
+    app.add_handler(name_conv)
+    app.add_handler(bio_conv)
+    app.add_handler(photo_conv)
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("help", help_cmd))
+    app.add_handler(CommandHandler("list", list_bots))
+    app.add_handler(CommandHandler("edit", edit_bot_start))
+    app.add_handler(CallbackQueryHandler(handle_callbacks))
+    
+    print("="*60)
+    print("🤖 BOT EDITOR PRO")
+    print("="*60)
+    print(f"✅ Bot Token: {TOKEN[:20]}...")
+    print(f"✅ Owner ID: {OWNER_ID}")
+    print(f"✅ Authorized Users: {AUTHORIZED_USERS}")
+    print("="*60)
+    print("🔥 Bot is running...")
+    print("="*60)
+    
+    app.run_polling()
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,1786 @@
+#!/usr/bin/env python3
+# VPS Referral Bot - Complete Fixed Version
+
+import sqlite3
+import os
+import sys
+import subprocess
+import secrets
+import string
+import logging
+import socket
+import json
+import re
+import random
+import asyncio
+from datetime import datetime, timedelta
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes, MessageHandler, filters
+
+# ==================== 🔥 CONFIGURATION 🔥 ====================
+BOT_TOKEN = "8961505955:AAFhDfj2Z2uCw_98nS19ul1eKyv2KTcD3VM"
+ADMIN_IDS = [7651030474]
+SERVER_IP = "13.127.213.142"
+VPS_ADMIN_USER = "ubuntu"
+VPS_ADMIN_PASS = "7278@Rahul"
+CONTACT_USERNAME = "VerifyNobita"
+PERMANENT_CHANNELS = ["Comx1Back", "Lynx_api"]
+VPS_FEEDBACK_CHANNEL = "@VpsFeedBack"
+
+# ==================== PREMIUM EMOJI IDs ====================
+class PremiumEmoji:
+    ROCKET = "6129639980387015660"
+    FIRE = "6129792056589031358"
+    CROWN = "6129705083501293112"
+    DIAMOND = "6129736819014639296"
+    STAR = "6129909635613726974"
+    SPARKLE = "6129479035077531636"
+    PARTY = "6129579803600231171"
+    GIFT = "6131660826924292492"
+    CHECK = "6129472184604695207"
+    HEART = "6147617184479711380"
+    BOLT = "6129805465476929485"
+    CHART = "6129801569941592173"
+    MONEY = "6129732880529628243"
+    USER = "6129708236007283169"
+    LEADER = "6129778965528713511"
+    PLAN = "6129801569941592173"
+    HELP = "6129903231817488942"
+    ADMIN = "6129906126625447892"
+    WARNING = "6129782440157256336"
+    LOCK = "6129906126625447892"
+    INFO = "6129903927602190764"
+    CALENDAR = "6129779562529168023"
+    LINK = "6129589862413638401"
+    CONTACT = "6129708236007283169"
+    CANCEL = "6129782440157256336"
+    BOX = "6129589862413638401"
+    BRONZE = "6129705083501293112"
+    SILVER = "6129909635613726974"
+    GOLD = "6129792056589031358"
+    PLATINUM = "6129736819014639296"
+    DIAMOND2 = "6129909635613726974"
+    NONROOT = "6129708236007283169"
+    ROOT = "6129705083501293112"
+    
+    @staticmethod
+    def get(emoji_id, fallback):
+        return f'<tg-emoji emoji-id="{emoji_id}">{fallback}</tg-emoji>'
+
+# ==================== EMOJI HELPER ====================
+class EmojiHelper:
+    @staticmethod
+    def rocket(): return PremiumEmoji.get(PremiumEmoji.ROCKET, "🚀")
+    @staticmethod
+    def fire(): return PremiumEmoji.get(PremiumEmoji.FIRE, "🔥")
+    @staticmethod
+    def crown(): return PremiumEmoji.get(PremiumEmoji.CROWN, "👑")
+    @staticmethod
+    def diamond(): return PremiumEmoji.get(PremiumEmoji.DIAMOND, "💎")
+    @staticmethod
+    def star(): return PremiumEmoji.get(PremiumEmoji.STAR, "⭐")
+    @staticmethod
+    def sparkle(): return PremiumEmoji.get(PremiumEmoji.SPARKLE, "✨")
+    @staticmethod
+    def party(): return PremiumEmoji.get(PremiumEmoji.PARTY, "🎉")
+    @staticmethod
+    def gift(): return PremiumEmoji.get(PremiumEmoji.GIFT, "🎁")
+    @staticmethod
+    def check(): return PremiumEmoji.get(PremiumEmoji.CHECK, "✅")
+    @staticmethod
+    def heart(): return PremiumEmoji.get(PremiumEmoji.HEART, "❤️‍🔥")
+    @staticmethod
+    def bolt(): return PremiumEmoji.get(PremiumEmoji.BOLT, "⚡")
+    @staticmethod
+    def chart(): return PremiumEmoji.get(PremiumEmoji.CHART, "📊")
+    @staticmethod
+    def money(): return PremiumEmoji.get(PremiumEmoji.MONEY, "💵")
+    @staticmethod
+    def user(): return PremiumEmoji.get(PremiumEmoji.USER, "👤")
+    @staticmethod
+    def leader(): return PremiumEmoji.get(PremiumEmoji.LEADER, "🏆")
+    @staticmethod
+    def plan(): return PremiumEmoji.get(PremiumEmoji.PLAN, "📋")
+    @staticmethod
+    def admin(): return PremiumEmoji.get(PremiumEmoji.ADMIN, "⚙️")
+    @staticmethod
+    def warning(): return PremiumEmoji.get(PremiumEmoji.WARNING, "⚠️")
+    @staticmethod
+    def lock(): return PremiumEmoji.get(PremiumEmoji.LOCK, "🔒")
+    @staticmethod
+    def info(): return PremiumEmoji.get(PremiumEmoji.INFO, "🌎")
+    @staticmethod
+    def calendar(): return PremiumEmoji.get(PremiumEmoji.CALENDAR, "📅")
+    @staticmethod
+    def link(): return PremiumEmoji.get(PremiumEmoji.LINK, "🔗")
+    @staticmethod
+    def contact(): return PremiumEmoji.get(PremiumEmoji.CONTACT, "📞")
+    @staticmethod
+    def cancel(): return PremiumEmoji.get(PremiumEmoji.CANCEL, "❌")
+    @staticmethod
+    def box(): return PremiumEmoji.get(PremiumEmoji.BOX, "")
+    @staticmethod
+    def bronze(): return PremiumEmoji.get(PremiumEmoji.BRONZE, "🥉")
+    @staticmethod
+    def silver(): return PremiumEmoji.get(PremiumEmoji.SILVER, "🥈")
+    @staticmethod
+    def gold(): return PremiumEmoji.get(PremiumEmoji.GOLD, "🥇")
+    @staticmethod
+    def platinum(): return PremiumEmoji.get(PremiumEmoji.PLATINUM, "💎")
+    @staticmethod
+    def diamond2(): return PremiumEmoji.get(PremiumEmoji.DIAMOND2, "👑")
+    @staticmethod
+    def nonroot(): return PremiumEmoji.get(PremiumEmoji.NONROOT, "👤")
+    @staticmethod
+    def root(): return PremiumEmoji.get(PremiumEmoji.ROOT, "👑")
+
+# ==================== DATABASE ====================
+def get_db_path():
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), 'users.db')
+
+def init_db():
+    db_path = get_db_path()
+    conn = sqlite3.connect(db_path)
+    c = conn.cursor()
+    
+    c.execute('''CREATE TABLE IF NOT EXISTS users (
+        user_id INTEGER PRIMARY KEY,
+        username TEXT,
+        refer_count INTEGER DEFAULT 0,
+        referred_by INTEGER DEFAULT 0,
+        credits INTEGER DEFAULT 0,
+        is_banned INTEGER DEFAULT 0,
+        is_verified INTEGER DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )''')
+    
+    c.execute('''CREATE TABLE IF NOT EXISTS user_vps (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        vps_plan TEXT,
+        vps_username TEXT,
+        vps_password TEXT,
+        vps_ram INTEGER DEFAULT 0,
+        vps_storage INTEGER DEFAULT 0,
+        vps_cpu INTEGER DEFAULT 0,
+        is_root INTEGER DEFAULT 0,
+        vps_created TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        vps_expiry TIMESTAMP,
+        FOREIGN KEY(user_id) REFERENCES users(user_id)
+    )''')
+    
+    c.execute('''CREATE TABLE IF NOT EXISTS referrals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        referrer_id INTEGER,
+        referred_id INTEGER,
+        timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )''')
+    
+    c.execute('''CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT
+    )''')
+    c.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('refer_reward', '1')")
+    c.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('force_join_enabled', '0')")
+    
+    c.execute('''CREATE TABLE IF NOT EXISTS extra_channels (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        channel_name TEXT UNIQUE,
+        added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )''')
+    
+    conn.commit()
+    conn.close()
+    print("✅ Database Ready!")
+
+# ==================== VPS MANAGER ====================
+class VPSManager:
+    def __init__(self):
+        self.server_ip = SERVER_IP
+        self.admin_user = VPS_ADMIN_USER
+        self.admin_pass = VPS_ADMIN_PASS
+    
+    def generate_password(self, length=16):
+        chars = string.ascii_letters + string.digits + "!@#$%^&*"
+        return ''.join(secrets.choice(chars) for _ in range(length))
+    
+    def create_user_vps(self, username, password, is_root=False):
+        try:
+            subprocess.run(f"sudo userdel -r {username} 2>/dev/null", shell=True)
+            subprocess.run(f"sudo useradd -m -s /bin/bash {username}", shell=True, check=True)
+            subprocess.run(f"echo '{username}:{password}' | sudo chpasswd", shell=True, check=True)
+            subprocess.run(f"sudo mkdir -p /home/{username}/public_html", shell=True, check=True)
+            subprocess.run(f"sudo chown -R {username}:{username} /home/{username}", shell=True, check=True)
+            
+            if is_root:
+                subprocess.run(f"sudo usermod -aG sudo {username}", shell=True, check=True)
+                subprocess.run(f"echo '{username} ALL=(ALL) NOPASSWD:ALL' | sudo tee -a /etc/sudoers", shell=True)
+            
+            subprocess.run(f"sudo mkdir -p /home/{username}/.ssh", shell=True, check=True)
+            subprocess.run(f"sudo chown -R {username}:{username} /home/{username}/.ssh", shell=True, check=True)
+            subprocess.run(f"sudo chmod 700 /home/{username}/.ssh", shell=True, check=True)
+            
+            return {
+                'success': True,
+                'username': username,
+                'password': password,
+                'host': self.server_ip,
+                'port': 22,
+                'type': 'Root' if is_root else 'Non-Root'
+            }
+        except Exception as e:
+            return {'success': False, 'error': str(e)}
+    
+    def delete_vps_user(self, username):
+        try:
+            subprocess.run(f"sudo userdel -r {username}", shell=True, check=True)
+            return {'success': True}
+        except Exception as e:
+            return {'success': False, 'error': str(e)}
+    
+    def get_server_stats(self):
+        stats = {}
+        try:
+            result = subprocess.run("nproc", shell=True, capture_output=True, text=True)
+            stats['cpu_cores'] = result.stdout.strip()
+        except:
+            stats['cpu_cores'] = "N/A"
+        
+        try:
+            result = subprocess.run("free -h | grep -E '^(Mem|Swap)'", shell=True, capture_output=True, text=True)
+            lines = result.stdout.strip().split('\n')
+            stats['ram'] = {}
+            for line in lines:
+                if line.startswith('Mem:'):
+                    parts = line.split()
+                    stats['ram']['total'] = parts[1]
+                    stats['ram']['used'] = parts[2]
+                    stats['ram']['free'] = parts[3]
+        except:
+            stats['ram'] = {'total': 'N/A', 'used': 'N/A', 'free': 'N/A'}
+        
+        try:
+            result = subprocess.run("df -h / | grep -v Filesystem", shell=True, capture_output=True, text=True)
+            parts = result.stdout.strip().split()
+            stats['storage'] = {
+                'total': parts[1],
+                'used': parts[2],
+                'free': parts[3],
+                'percent': parts[4]
+            }
+        except:
+            stats['storage'] = {'total': 'N/A', 'used': 'N/A', 'free': 'N/A', 'percent': 'N/A'}
+        
+        try:
+            result = subprocess.run("uptime -p", shell=True, capture_output=True, text=True)
+            stats['uptime'] = result.stdout.strip().replace('up ', '')
+        except:
+            stats['uptime'] = "N/A"
+        
+        try:
+            result = subprocess.run("uptime | awk -F'load average:' '{print $2}'", shell=True, capture_output=True, text=True)
+            stats['load'] = result.stdout.strip()
+        except:
+            stats['load'] = "N/A"
+        
+        try:
+            result = subprocess.run("lsb_release -d | cut -f2", shell=True, capture_output=True, text=True)
+            stats['os'] = result.stdout.strip()
+        except:
+            stats['os'] = "N/A"
+        
+        return stats
+
+# ==================== VPS PLANS ====================
+VPS_PLANS = {
+    'bronze': {
+        'name': 'Bronze',
+        'emoji': '🥉',
+        'referrals_needed': 10,
+        'ram': 1,
+        'storage': 15,
+        'cpu': 2,
+        'is_root': 0,
+    },
+    'silver': {
+        'name': 'Silver',
+        'emoji': '🥈',
+        'referrals_needed': 15,
+        'ram': 3,
+        'storage': 40,
+        'cpu': 4,
+        'is_root': 1,
+    },
+    'gold': {
+        'name': 'Gold',
+        'emoji': '🥇',
+        'referrals_needed': 25,
+        'ram': 8,
+        'storage': 80,
+        'cpu': 6,
+        'is_root': 1,
+    }
+}
+
+# ==================== BOT CLASS ====================
+class VPSBot:
+    def __init__(self):
+        self.vps_manager = VPSManager()
+        self.e = EmojiHelper()
+        init_db()
+        self.application = None
+    
+    def get_db_connection(self):
+        return sqlite3.connect(get_db_path())
+    
+    def get_refer_reward(self):
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT value FROM settings WHERE key='refer_reward'")
+        res = c.fetchone()
+        conn.close()
+        return int(res[0]) if res else 1
+
+    def set_refer_reward(self, amount):
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        c.execute("UPDATE settings SET value=? WHERE key='refer_reward'", (str(amount),))
+        conn.commit()
+        conn.close()
+    
+    def get_refer_count(self, user_id):
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT refer_count FROM users WHERE user_id=?", (user_id,))
+        result = c.fetchone()
+        conn.close()
+        return result[0] if result else 0
+    
+    def get_credits(self, user_id):
+        if user_id in ADMIN_IDS:
+            return 999999
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT credits FROM users WHERE user_id=?", (user_id,))
+        result = c.fetchone()
+        conn.close()
+        return result[0] if result else 0
+    
+    def get_user_vps(self, user_id):
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        c.execute('''SELECT vps_plan, vps_username, vps_password, vps_ram, vps_storage, vps_cpu, is_root, vps_created, vps_expiry 
+                     FROM user_vps WHERE user_id=? ORDER BY id DESC''', (user_id,))
+        vps_list = c.fetchall()
+        conn.close()
+        return vps_list
+
+    def get_all_user_vps(self):
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        c.execute('''SELECT u.user_id, u.username, v.vps_username, v.vps_plan, v.vps_expiry 
+                     FROM user_vps v
+                     JOIN users u ON v.user_id = u.user_id
+                     ORDER BY v.vps_created DESC''')
+        result = c.fetchall()
+        conn.close()
+        return result
+
+    def set_user_verified(self, user_id):
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        c.execute("UPDATE users SET is_verified = 1 WHERE user_id=?", (user_id,))
+        conn.commit()
+        conn.close()
+    
+    def is_force_join_enabled(self):
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT value FROM settings WHERE key='force_join_enabled'")
+        res = c.fetchone()
+        conn.close()
+        return int(res[0]) == 1 if res else False
+    
+    def is_user_verified(self, user_id):
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT is_verified FROM users WHERE user_id=?", (user_id,))
+        result = c.fetchone()
+        conn.close()
+        return result[0] == 1 if result else False
+    
+    def get_all_channels(self):
+        channels = list(PERMANENT_CHANNELS)
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT channel_name FROM extra_channels")
+        extra = c.fetchall()
+        conn.close()
+        for ch in extra:
+            channels.append(ch[0])
+        return channels
+    
+    def add_extra_channel(self, channel_name):
+        channel_name = channel_name.strip().replace('@', '')
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        try:
+            c.execute("INSERT INTO extra_channels (channel_name) VALUES (?)", (channel_name,))
+            conn.commit()
+            conn.close()
+            return True, f"✅ Channel @{channel_name} added successfully!"
+        except sqlite3.IntegrityError:
+            conn.close()
+            return False, f"⚠️ Channel @{channel_name} already exists!"
+    
+    def remove_extra_channel(self, channel_name):
+        channel_name = channel_name.strip().replace('@', '')
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        c.execute("DELETE FROM extra_channels WHERE channel_name=?", (channel_name,))
+        affected = c.rowcount
+        conn.commit()
+        conn.close()
+        if affected > 0:
+            return True, f"✅ Channel @{channel_name} removed successfully!"
+        return False, f"⚠️ Channel @{channel_name} not found!"
+    
+    def list_channels(self):
+        text = "📋 <b>All Force Join Channels</b>\n\n"
+        text += "🔒 <b>Permanent Channels:</b>\n"
+        for ch in PERMANENT_CHANNELS:
+            text += f"  • @{ch} (Permanent)\n"
+        
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT id, channel_name FROM extra_channels")
+        extra = c.fetchall()
+        conn.close()
+        
+        if extra:
+            text += "\n➕ <b>Extra Channels:</b>\n"
+            for ch_id, ch_name in extra:
+                text += f"  • @{ch_name} (ID: {ch_id})\n"
+        else:
+            text += "\n➕ No extra channels added."
+        
+        return text
+    
+    async def check_channel_membership(self, user_id, channel_username):
+        try:
+            chat_member = await self.application.bot.get_chat_member(
+                chat_id=f"@{channel_username}",
+                user_id=user_id
+            )
+            valid_statuses = ['member', 'administrator', 'creator']
+            return chat_member.status in valid_statuses
+        except:
+            return False
+    
+    # ==================== FORCE JOIN BUTTONS ====================
+    async def show_force_join(self, update, user_id):
+        all_channels = self.get_all_channels()
+        
+        text = f"""
+{self.e.warning()} <b>Jᴏɪɴ ᴛʜᴇsᴇ Cʜᴀɴɴᴇʟs Tᴏ Usᴇ Tʜᴇ Bᴏᴛ!</b>
+
+{self.e.info()} Aғᴛᴇʀ Jᴏɪɴɪɴɢ, Cʟɪᴄᴋ <b>" I Hᴀᴠᴇ Jᴏɪɴᴇᴅ"</b>
+"""
+        keyboard = []
+        row = []
+        for ch in all_channels:
+            row.append(InlineKeyboardButton(
+                text=" Jᴏɪɴ Cʜᴀɴɴᴇʟ",
+                url=f"https://t.me/{ch}",
+                icon_custom_emoji_id=PremiumEmoji.LINK,
+                style="primary"
+            ))
+        keyboard.append(row)
+        keyboard.append([
+            InlineKeyboardButton(
+                text=" I Hᴀᴠᴇ Jᴏɪɴᴇᴅ",
+                callback_data=f"verify_{user_id}",
+                icon_custom_emoji_id=PremiumEmoji.CHECK,
+                style="success"
+            )
+        ])
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        
+        if update.message:
+            await update.message.reply_text(text, parse_mode='HTML', reply_markup=reply_markup)
+        else:
+            await update.edit_message_text(text, parse_mode='HTML', reply_markup=reply_markup)
+    
+    # ==================== MAIN REPLY KEYBOARD ====================
+    def get_main_keyboard(self):
+        keyboard = [
+            [
+                KeyboardButton(
+                    text="Cʀᴇᴀᴛᴇ Vᴘs",
+                    icon_custom_emoji_id=PremiumEmoji.ROCKET,
+                    style="primary"
+                ),
+                KeyboardButton(
+                    text="Mʏ Vᴘs",
+                    icon_custom_emoji_id=PremiumEmoji.DIAMOND,
+                    style="primary"
+                )
+            ],
+            [
+                KeyboardButton(
+                    text="Mʏ Cʀᴇᴅɪᴛs",
+                    icon_custom_emoji_id=PremiumEmoji.MONEY,
+                    style="success"
+                ),
+                KeyboardButton(
+                    text="Rᴇғᴇʀʀᴀʟ",
+                    icon_custom_emoji_id=PremiumEmoji.USER,
+                    style="success"
+                )
+            ],
+            [
+                KeyboardButton(
+                    text="Lᴇᴀᴅᴇʀʙᴏᴀʀᴅ",
+                    icon_custom_emoji_id=PremiumEmoji.LEADER,
+                    style="success"
+                ),
+                KeyboardButton(
+                    text="Vᴘs Pʟᴀɴs",
+                    icon_custom_emoji_id=PremiumEmoji.PLAN,
+                    style="success"
+                )
+            ],
+            [
+                KeyboardButton(
+                    text="Cᴏɴᴛᴀᴄᴛ",
+                    icon_custom_emoji_id=PremiumEmoji.CONTACT,
+                    style="danger"
+                )
+            ]
+        ]
+        return ReplyKeyboardMarkup(keyboard, resize_keyboard=True, one_time_keyboard=False)
+    
+    # ==================== START ====================
+    async def start(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if not update.effective_user:
+            return
+            
+        user_id = update.effective_user.id
+        username = update.effective_user.username or f"User_{user_id}"
+        
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        
+        c.execute("SELECT is_banned FROM users WHERE user_id=?", (user_id,))
+        banned = c.fetchone()
+        
+        if banned and banned[0] == 1:
+            await update.message.reply_text(f"{self.e.warning()} Yᴏᴜ Aʀᴇ Bᴀɴɴᴇᴅ!", parse_mode='HTML')
+            conn.close()
+            return
+        
+        c.execute("SELECT user_id, referred_by, is_verified FROM users WHERE user_id=?", (user_id,))
+        existing_user = c.fetchone()
+        
+        if existing_user:
+            referred_by = existing_user[1]
+            is_verified = existing_user[2]
+        else:
+            referred_by = 0
+            is_verified = 0
+        
+        # Handle referral - SIRF USER SAVE KARO, CREDIT MAT DO
+        has_referral = context.args and len(context.args) > 0
+        
+        if has_referral and not existing_user:
+            try:
+                referrer_id = int(context.args[0])
+                if referrer_id != user_id:
+                    conn = self.get_db_connection()
+                    c = conn.cursor()
+                    
+                    c.execute("SELECT username FROM users WHERE user_id=?", (referrer_id,))
+                    referrer = c.fetchone()
+                    
+                    if referrer:
+                        # SIRF USER SAVE KARO - CREDIT MAT DO
+                        c.execute("INSERT INTO users (user_id, username, referred_by, credits, is_verified) VALUES (?, ?, ?, 0, 0)",
+                                 (user_id, username, referrer_id))
+                        conn.commit()
+                        conn.close()
+            except:
+                pass
+        
+        if not existing_user and not has_referral:
+            conn = self.get_db_connection()
+            c = conn.cursor()
+            c.execute("INSERT OR IGNORE INTO users (user_id, username) VALUES (?, ?)", (user_id, username))
+            conn.commit()
+            conn.close()
+        elif not existing_user and has_referral:
+            pass
+        else:
+            conn.close()
+        
+        # Check force join
+        force_join_enabled = self.is_force_join_enabled()
+        
+        if force_join_enabled and is_verified != 1:
+            await self.show_force_join(update, user_id)
+            return
+        
+        # Show welcome
+        credits = self.get_credits(user_id)
+        refer_count = self.get_refer_count(user_id)
+        verified_status = f"{self.e.check()} Vᴇʀɪғɪᴇᴅ" if is_verified == 1 else f"{self.e.warning()} Nᴏᴛ Vᴇʀɪғɪᴇᴅ"
+        
+        welcome_text = f"""
+{self.e.rocket()} <b>VPS Rᴇғᴇʀʀᴀʟ Bᴏᴛ</b>
+
+{self.e.user()} Hᴇʟʟᴏ @{username}
+
+{self.e.money()} Cʀᴇᴅɪᴛs: {credits}
+{self.e.chart()} Rᴇғᴇʀʀᴀʟs: {refer_count}
+{self.e.crown()} Sᴛᴀᴛᴜs: {verified_status}
+
+─────────────────────
+{self.e.plan()} <b>Aᴠᴀɪʟᴀʙʟᴇ VPS Pʟᴀɴs</b>
+
+{self.e.bronze()} <b>Bʀᴏɴᴢᴇ</b> - 10 Rᴇғᴇʀʀᴀʟs
+   • 1GB RAM | 15GB Storage | 2 Cores
+   • Non-Root Access
+
+{self.e.silver()} <b>Sɪʟᴠᴇʀ</b> - 15 Rᴇғᴇʀʀᴀʟs
+   • 3GB RAM | 40GB Storage | 4 Cores
+   • Root Access
+
+{self.e.gold()} <b>Gᴏʟᴅ</b> - 25 Rᴇғᴇʀʀᴀʟs
+   • 8GB RAM | 80GB Storage | 6 Cores
+   • Root Access
+
+─────────────────────
+{self.e.fire()} Sʜᴀʀᴇ Yᴏᴜʀ Rᴇғᴇʀʀᴀʟ Lɪɴᴋ & Gᴇᴛ Fʀᴇᴇ VPS!
+"""
+        
+        await update.message.reply_text(welcome_text, parse_mode='HTML', reply_markup=self.get_main_keyboard())
+    
+    # ==================== VERIFY CALLBACK ====================
+    async def verify_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if not update.callback_query or not update.effective_user:
+            return
+            
+        query = update.callback_query
+        await query.answer()
+        
+        user_id = query.from_user.id
+        username = query.from_user.username or f"User_{user_id}"
+        
+        if query.data.startswith("verify_"):
+            all_channels = self.get_all_channels()
+            
+            not_joined = []
+            for ch_username in all_channels:
+                if not await self.check_channel_membership(user_id, ch_username):
+                    not_joined.append(ch_username)
+            
+            if not_joined:
+                text = f"{self.e.warning()} Yᴏᴜ Hᴀᴠᴇɴ'ᴛ Jᴏɪɴᴇᴅ Aʟʟ Cʜᴀɴɴᴇʟs!"
+                keyboard = []
+                row = []
+                for ch in all_channels:
+                    row.append(InlineKeyboardButton(
+                        text=" Jᴏɪɴ Cʜᴀɴɴᴇʟ",
+                        url=f"https://t.me/{ch}",
+                        icon_custom_emoji_id=PremiumEmoji.LINK,
+                        style="primary"
+                    ))
+                keyboard.append(row)
+                keyboard.append([
+                    InlineKeyboardButton(
+                        text=" I Hᴀᴠᴇ Jᴏɪɴᴇᴅ",
+                        callback_data=f"verify_{user_id}",
+                        icon_custom_emoji_id=PremiumEmoji.CHECK,
+                        style="success"
+                    )
+                ])
+                await query.edit_message_text(text, parse_mode='HTML', reply_markup=InlineKeyboardMarkup(keyboard))
+                return
+            
+            conn = self.get_db_connection()
+            c = conn.cursor()
+            
+            c.execute("SELECT referred_by, is_verified FROM users WHERE user_id=?", (user_id,))
+            user_data = c.fetchone()
+            
+            if user_data:
+                referred_by = user_data[0]
+                is_verified = user_data[1]
+                
+                if is_verified == 1:
+                    await query.edit_message_text(
+                        f"""
+{self.e.check()} <b>Yᴏᴜ Aʀᴇ Aʟʀᴇᴀᴅʏ Vᴇʀɪғɪᴇᴅ!</b>
+
+{self.e.rocket()} Usᴇ /start Tᴏ Usᴇ Tʜᴇ Bᴏᴛ.
+""",
+                        parse_mode='HTML'
+                    )
+                    conn.close()
+                    return
+                
+                c.execute("UPDATE users SET is_verified = 1 WHERE user_id=?", (user_id,))
+                
+                # 👇 SIRF YAHAN CREDIT DO (VERIFICATION KE BAAD)
+                if referred_by and referred_by != 0:
+                    reward_amount = self.get_refer_reward()
+                    c.execute("UPDATE users SET refer_count = refer_count + 1, credits = credits + ? WHERE user_id=?", 
+                             (reward_amount, referred_by))
+                    
+                    # Get updated refer count
+                    c.execute("SELECT refer_count FROM users WHERE user_id=?", (referred_by,))
+                    refer_count = c.fetchone()[0]
+                    
+                    conn.commit()
+                    conn.close()
+                    
+                    # Send referral notification to referrer
+                    async def send_referral_notification():
+                        try:
+                            notification_text = f"""
+{self.e.party()} <b>Nᴇᴡ Rᴇғᴇʀʀᴀʟ!</b>
+
+─────────────────────
+
+{self.e.user()} Usᴇʀ - @{username}
+{self.e.info()} ID - {user_id}
+{self.e.money()} +{reward_amount} Cʀᴇᴅɪᴛ(s)
+{self.e.chart()} Tᴏᴛᴀʟ Rᴇғᴇʀʀᴀʟs - {refer_count}
+
+─────────────────────
+
+{self.e.star()} Kᴇᴇᴘ Sʜᴀʀɪɴɢ! {self.e.star()}
+"""
+                            await self.application.bot.send_message(
+                                chat_id=referred_by,
+                                text=notification_text,
+                                parse_mode='HTML'
+                            )
+                        except Exception as e:
+                            print(f"Referral notification error: {e}")
+                    
+                    asyncio.create_task(send_referral_notification())
+                else:
+                    conn.commit()
+                    conn.close()
+                
+                # Send admin notification
+                async def send_admin_notification():
+                    try:
+                        admin_notification = f"""
+{self.e.party()} <b>Nᴇᴡ Usᴇʀ Vᴇʀɪғɪᴇᴅ!</b>
+
+─────────────────────
+
+{self.e.user()} Usᴇʀɴᴀᴍᴇ - @{username}
+{self.e.info()} Usᴇʀ ID - <code>{user_id}</code>
+{self.e.calendar()} Vᴇʀɪғɪᴇᴅ Aᴛ - {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+{self.e.user()} Rᴇғᴇʀʀᴇᴅ Bʏ - {f'@{referrer_username}' if referred_by and referred_by != 0 else 'Direct'}
+{self.e.check()} Sᴛᴀᴛᴜs - Verified
+{self.e.money()} Cʀᴇᴅɪᴛs - {self.get_credits(user_id)}
+
+─────────────────────
+
+{self.e.fire()} Wᴇʟᴄᴏᴍᴇ Tᴏ Tʜᴇ Bᴏᴛ! {self.e.fire()}
+"""
+                        for admin_id in ADMIN_IDS:
+                            # Get referrer username
+                            if referred_by and referred_by != 0:
+                                conn2 = self.get_db_connection()
+                                c2 = conn2.cursor()
+                                c2.execute("SELECT username FROM users WHERE user_id=?", (referred_by,))
+                                referrer_data = c2.fetchone()
+                                conn2.close()
+                                referrer_username = referrer_data[0] if referrer_data else str(referred_by)
+                                admin_notification = admin_notification.replace("@{referrer_username}", f"@{referrer_username}")
+                            else:
+                                admin_notification = admin_notification.replace("@{referrer_username}", "Direct")
+                            
+                            await self.application.bot.send_message(
+                                chat_id=admin_id,
+                                text=admin_notification,
+                                parse_mode='HTML'
+                            )
+                    except Exception as e:
+                        print(f"Admin notification error: {e}")
+                
+                asyncio.create_task(send_admin_notification())
+                
+                await query.edit_message_text(
+                    f"""
+{self.e.check()} <b>Vᴇʀɪғɪᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b>
+
+{self.e.rocket()} <b>Cʜᴀɴɴᴇʟs Jᴏɪɴᴇᴅ</b> 
+{self.e.money()} <b>Rᴇғᴇʀʀᴀʟ Cʀᴇᴅɪᴛ Cʟᴀɪᴍᴇᴅ</b> 
+
+{self.e.info()} Nᴏᴡ ʏᴏᴜ ᴄᴀɴ ᴜsᴇ /start ᴛᴏ ᴀᴄᴄᴇss ᴛʜᴇ ʙᴏᴛ.
+""",
+                    parse_mode='HTML'
+                )
+            else:
+                c.execute("INSERT INTO users (user_id, username, is_verified) VALUES (?, ?, 1)", 
+                         (user_id, query.from_user.username or f"User_{user_id}"))
+                conn.commit()
+                conn.close()
+                
+                async def send_new_user_notification():
+                    try:
+                        admin_notification = f"""
+{self.e.party()} <b>Nᴇᴡ Usᴇʀ Vᴇʀɪғɪᴇᴅ!</b>
+
+─────────────────────
+
+{self.e.user()} Usᴇʀɴᴀᴍᴇ - @{username}
+{self.e.info()} Usᴇʀ ID - <code>{user_id}</code>
+{self.e.calendar()} Vᴇʀɪғɪᴇᴅ Aᴛ - {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+{self.e.user()} Rᴇғᴇʀʀᴇᴅ Bʏ - Direct
+{self.e.check()} Sᴛᴀᴛᴜs - Verified
+{self.e.money()} Cʀᴇᴅɪᴛs - 0
+
+─────────────────────
+
+{self.e.fire()} Wᴇʟᴄᴏᴍᴇ Tᴏ Tʜᴇ Bᴏᴛ! {self.e.fire()}
+"""
+                        for admin_id in ADMIN_IDS:
+                            await self.application.bot.send_message(
+                                chat_id=admin_id,
+                                text=admin_notification,
+                                parse_mode='HTML'
+                            )
+                    except Exception as e:
+                        print(f"Admin notification error: {e}")
+                
+                asyncio.create_task(send_new_user_notification())
+                
+                await query.edit_message_text(
+                    f"""
+{self.e.check()} <b>Vᴇʀɪғɪᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b>
+
+{self.e.rocket()} Usᴇ /start Tᴏ Usᴇ Tʜᴇ Bᴏᴛ.
+""",
+                    parse_mode='HTML'
+                )
+    
+    # ==================== BUTTON HANDLER ====================
+    async def handle_buttons(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if not update.effective_user or not update.message:
+            return
+            
+        user_id = update.effective_user.id
+        text = update.message.text
+        
+        # Check force join
+        force_join_enabled = self.is_force_join_enabled()
+        if force_join_enabled:
+            is_verified = self.is_user_verified(user_id)
+            if not is_verified:
+                all_channels = self.get_all_channels()
+                not_joined = []
+                for ch_username in all_channels:
+                    if not await self.check_channel_membership(user_id, ch_username):
+                        not_joined.append(ch_username)
+                if not_joined:
+                    await self.show_force_join(update, user_id)
+                    return
+        
+        if "Cʀᴇᴀᴛᴇ Vᴘs" in text:
+            await self.create_vps(update)
+        elif "Mʏ Vᴘs" in text:
+            await self.my_vps(update)
+        elif "Mʏ Cʀᴇᴅɪᴛs" in text:
+            await self.my_credit(update)
+        elif "Rᴇғᴇʀʀᴀʟ" in text:
+            await self.referral_cmd(update, context)
+        elif "Lᴇᴀᴅᴇʀʙᴏᴀʀᴅ" in text:
+            await self.leaderboard(update)
+        elif "Vᴘs Pʟᴀɴs" in text:
+            await self.plans(update)
+        elif "Cᴏɴᴛᴀᴄᴛ" in text:
+            await self.contact(update)
+    
+    # ==================== REFERRAL COMMAND ====================
+    async def referral_cmd(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if not update.effective_user or not update.message:
+            return
+            
+        user_id = update.effective_user.id
+        refer_count = self.get_refer_count(user_id)
+        credits = self.get_credits(user_id)
+        bot_username = (await self.application.bot.get_me()).username
+        referral_link = f"https://t.me/{bot_username}?start={user_id}"
+        
+        text = f"""
+{self.e.user()} <b>Rᴇғᴇʀʀᴀʟ Pʀᴏɢʀᴀᴍ</b>
+
+─────────────────────
+
+{self.e.money()} Cʀᴇᴅɪᴛs: {credits}
+{self.e.chart()} Rᴇғᴇʀʀᴀʟs: {refer_count}
+
+{self.e.link()} Yᴏᴜʀ Rᴇғᴇʀʀᴀʟ Lɪɴᴋ:
+<code>{referral_link}</code>
+
+─────────────────────
+
+{self.e.star()} <b>Rᴇᴡᴀʀᴅ Sᴛʀᴜᴄᴛᴜʀᴇ</b>
+
+{self.e.money()} Eᴀᴄʜ Rᴇғᴇʀʀᴀʟ = 1 Cʀᴇᴅɪᴛ
+
+{self.e.fire()} Tɪᴘ: Sʜᴀʀᴇ Iɴ Gʀᴏᴜᴘs & Sᴏᴄɪᴀʟ Mᴇᴅɪᴀ!
+"""
+        await update.message.reply_text(text, parse_mode='HTML')
+    
+    # ==================== CONTACT ====================
+    async def contact(self, update):
+        if not update.effective_user or not update.message:
+            return
+            
+        text = f"""
+{self.e.contact()} <b>Cᴏɴᴛᴀᴄᴛ Us</b>
+
+─────────────────────
+
+Cʟɪᴄᴋ Bᴇʟᴏᴡ Tᴏ Cᴏɴᴛᴀᴄᴛ Aᴅᴍɪɴ:
+"""
+        keyboard = [[InlineKeyboardButton(
+            text=" Cᴏɴᴛᴀᴄᴛ Aᴅᴍɪɴ",
+            url=f"https://t.me/{CONTACT_USERNAME}",
+            icon_custom_emoji_id=PremiumEmoji.CONTACT,
+            style="danger"
+        )]]
+        await update.message.reply_text(text, parse_mode='HTML', reply_markup=InlineKeyboardMarkup(keyboard))
+    
+    # ==================== VPS PLANS ====================
+    async def plans(self, update):
+        if not update.effective_user or not update.message:
+            return
+            
+        text = f"""
+{self.e.plan()} <b>VPS Pʟᴀɴs & Rᴇǫᴜɪʀᴇᴍᴇɴᴛs</b>
+
+─────────────────────
+
+{self.e.bronze()} <b>Bʀᴏɴᴢᴇ Pʟᴀɴ</b>
+   • Rᴇǫᴜɪʀᴇᴅ: 10 Rᴇғᴇʀʀᴀʟs
+   • RAM: 1GB
+   • Sᴛᴏʀᴀɢᴇ: 15GB SSD
+   • CPU: 2 Cᴏʀᴇs
+   • Tʏᴘᴇ: Non-Root Access
+   • Vᴀʟɪᴅɪᴛʏ: 30 Dᴀʏs
+
+{self.e.silver()} <b>Sɪʟᴠᴇʀ Pʟᴀɴ</b>
+   • Rᴇǫᴜɪʀᴇᴅ: 15 Rᴇғᴇʀʀᴀʟs
+   • RAM: 3GB
+   • Sᴛᴏʀᴀɢᴇ: 40GB SSD
+   • CPU: 4 Cᴏʀᴇs
+   • Tʏᴘᴇ: Root Access
+   • Vᴀʟɪᴅɪᴛʏ: 30 Dᴀʏs
+
+{self.e.gold()} <b>Gᴏʟᴅ Pʟᴀɴ</b>
+   • Rᴇǫᴜɪʀᴇᴅ: 25 Rᴇғᴇʀʀᴀʟs
+   • RAM: 8GB
+   • Sᴛᴏʀᴀɢᴇ: 80GB SSD
+   • CPU: 6 Cᴏʀᴇs
+   • Tʏᴘᴇ: Root Access
+   • Vᴀʟɪᴅɪᴛʏ: 30 Dᴀʏs
+
+─────────────────────
+
+{self.e.info()} Usᴇ <b>Cʀᴇᴀᴛᴇ Vᴘs</b> Tᴏ Cʟᴀɪᴍ Yᴏᴜʀ VPS!
+"""
+        await update.message.reply_text(text, parse_mode='HTML')
+    
+    # ==================== CREATE VPS ====================
+    async def create_vps(self, update):
+        if not update.effective_user or not update.message:
+            return
+            
+        user_id = update.effective_user.id
+        credits = self.get_credits(user_id)
+        
+        text = f"""
+{self.e.rocket()} <b>Cʀᴇᴀᴛᴇ Yᴏᴜʀ VPS</b>
+
+─────────────────────
+
+{self.e.money()} Yᴏᴜʀ Cʀᴇᴅɪᴛs: {credits}
+{self.e.star()} 1 Cʀᴇᴅɪᴛ = 1 Rᴇғᴇʀʀᴀʟ
+
+Sᴇʟᴇᴄᴛ Yᴏᴜʀ Pʟᴀɴ:
+"""
+        
+        keyboard = []
+        
+        for key, plan in VPS_PLANS.items():
+            plan_name = plan['name']
+            emoji = plan['emoji']
+            needed = plan['referrals_needed']
+            
+            if key == 'bronze':
+                custom_emoji_id = PremiumEmoji.BRONZE
+            elif key == 'silver':
+                custom_emoji_id = PremiumEmoji.SILVER
+            elif key == 'gold':
+                custom_emoji_id = PremiumEmoji.GOLD
+            else:
+                custom_emoji_id = PremiumEmoji.BOX
+            
+            button_text = f" {plan_name} - {needed} Rᴇғs"
+            keyboard.append([InlineKeyboardButton(
+                text=button_text,
+                callback_data=f"claim_{key}",
+                icon_custom_emoji_id=custom_emoji_id,
+                style="primary"
+            )])
+        
+        keyboard.append([InlineKeyboardButton(
+            text=" Cᴀɴᴄᴇʟ",
+            callback_data="cancel",
+            icon_custom_emoji_id=PremiumEmoji.CANCEL,
+            style="danger"
+        )])
+        
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        await update.message.reply_text(text, parse_mode='HTML', reply_markup=reply_markup)
+    
+    # ==================== CLAIM VPS ====================
+    async def claim_vps(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if not update.callback_query or not update.effective_user:
+            return
+            
+        query = update.callback_query
+        await query.answer()
+        
+        user_id = query.from_user.id
+        data = query.data
+        
+        if data == "cancel":
+            await query.edit_message_text(f"{self.e.cancel()} Cᴀɴᴄᴇʟʟᴇᴅ!", parse_mode='HTML')
+            return
+        
+        if data.startswith("claim_"):
+            plan_key = data.split("_")[1]
+            
+            if plan_key not in VPS_PLANS:
+                await query.edit_message_text(f"{self.e.warning()} Iɴᴠᴀʟɪᴅ Pʟᴀɴ!", parse_mode='HTML')
+                return
+            
+            plan = VPS_PLANS[plan_key]
+            credits = self.get_credits(user_id)
+            needed = plan['referrals_needed']
+            
+            if credits < needed:
+                await query.edit_message_text(f"""
+{self.e.warning()} Iɴsᴜғғɪᴄɪᴇɴᴛ Cʀᴇᴅɪᴛs!
+
+─────────────────────
+
+{self.e.star()} Rᴇǫᴜɪʀᴇᴅ: {needed} Cʀᴇᴅɪᴛs
+{self.e.money()} Yᴏᴜ Hᴀᴠᴇ: {credits} Cʀᴇᴅɪᴛs
+
+─────────────────────
+
+{self.e.fire()} Gᴇᴛ Mᴏʀᴇ Rᴇғᴇʀʀᴀʟs!
+""", parse_mode='HTML')
+                return
+            
+            # Check if user already has this VPS
+            vps_list = self.get_user_vps(user_id)
+            for vps in vps_list:
+                if plan['name'].lower() in vps[0].lower():
+                    await query.edit_message_text(f"""
+{self.e.warning()} Yᴏᴜ Aʟʀᴇᴀᴅʏ Hᴀᴠᴇ Tʜɪs VPS!
+
+─────────────────────
+
+{self.e.diamond()} Pʟᴀɴ: {plan['name']}
+{self.e.user()} Usᴇʀɴᴀᴍᴇ: {vps[1]}
+{self.e.calendar()} Exᴘɪʀʏ: {vps[8]}
+
+─────────────────────
+""", parse_mode='HTML')
+                    return
+            
+            # Create confirmation
+            root_status = "✅ Root Access" if plan['is_root'] else "❌ Non-Root"
+            
+            text = f"""
+{self.e.warning()} <b>Cᴏɴғɪʀᴍ VPS Cʀᴇᴀᴛɪᴏɴ?</b>
+
+─────────────────────
+
+{self.e.diamond()} Pʟᴀɴ: {plan['emoji']} {plan['name']}
+{self.e.sparkle()} RAM: {plan['ram']}GB
+{self.e.star()} Sᴛᴏʀᴀɢᴇ: {plan['storage']}GB
+{self.e.fire()} CPU: {plan['cpu']} Cᴏʀᴇs
+{self.e.crown()} Tʏᴘᴇ: {root_status}
+{self.e.money()} Cʀᴇᴅɪᴛs Nᴇᴇᴅᴇᴅ: {needed}
+
+{self.e.money()} Yᴏᴜʀ Cʀᴇᴅɪᴛs: {credits}
+
+─────────────────────
+
+Cʟɪᴄᴋ <b>Cᴏɴғɪʀᴍ</b> Tᴏ Cʀᴇᴀᴛᴇ Yᴏᴜʀ VPS
+"""
+            keyboard = [
+                [
+                    InlineKeyboardButton(
+                        text=" Cᴏɴғɪʀᴍ",
+                        callback_data=f"confirm_{plan_key}",
+                        icon_custom_emoji_id=PremiumEmoji.CHECK,
+                        style="success"
+                    ),
+                    InlineKeyboardButton(
+                        text=" Cᴀɴᴄᴇʟ",
+                        callback_data="cancel",
+                        icon_custom_emoji_id=PremiumEmoji.CANCEL,
+                        style="danger"
+                    )
+                ]
+            ]
+            await query.edit_message_text(text, parse_mode='HTML', reply_markup=InlineKeyboardMarkup(keyboard))
+            return
+        
+        if data.startswith("confirm_"):
+            plan_key = data.split("_")[1]
+            
+            if plan_key not in VPS_PLANS:
+                await query.edit_message_text(f"{self.e.warning()} Iɴᴠᴀʟɪᴅ Pʟᴀɴ!", parse_mode='HTML')
+                return
+            
+            plan = VPS_PLANS[plan_key]
+            credits = self.get_credits(user_id)
+            needed = plan['referrals_needed']
+            
+            if credits < needed:
+                await query.edit_message_text(f"{self.e.warning()} Iɴsᴜғғɪᴄɪᴇɴᴛ Cʀᴇᴅɪᴛs!", parse_mode='HTML')
+                return
+            
+            # Process VPS creation
+            await query.edit_message_text(f"""
+{self.e.rocket()} <b>Pʀᴏᴄᴇssɪɴɢ Yᴏᴜʀ VPS...</b>
+
+{self.e.info()} Pʟᴇᴀsᴇ ᴡᴀɪᴛ, ᴄʀᴇᴀᴛɪɴɢ VPS...
+⏳ Tʜɪs ᴍᴀʏ ᴛᴀᴋᴇ ᴀ ғᴇᴡ sᴇᴄᴏɴᴅs.
+""", parse_mode='HTML')
+            
+            asyncio.create_task(self._process_vps_creation(update, plan_key, plan))
+    
+    async def _process_vps_creation(self, update: Update, plan_key: str, plan: dict):
+        query = update.callback_query
+        user_id = query.from_user.id
+        
+        try:
+            conn = self.get_db_connection()
+            c = conn.cursor()
+            
+            # Deduct credits
+            needed = plan['referrals_needed']
+            c.execute("UPDATE users SET credits = credits - ? WHERE user_id=?", (needed, user_id))
+            conn.commit()
+            
+            # Create VPS user
+            vps_username = f"vps_{user_id}_{random.randint(100000,999999)}"
+            vps_password = self.vps_manager.generate_password()
+            is_root = bool(plan['is_root'])
+            
+            result = self.vps_manager.create_user_vps(vps_username, vps_password, is_root)
+            
+            if not result['success']:
+                # Refund credits
+                c.execute("UPDATE users SET credits = credits + ? WHERE user_id=?", (needed, user_id))
+                conn.commit()
+                conn.close()
+                
+                await query.edit_message_text(f"""
+{self.e.warning()} <b>VPS Cʀᴇᴀᴛɪᴏɴ Fᴀɪʟᴇᴅ!</b>
+
+─────────────────────
+
+❌ Error: {result['error']}
+
+{self.e.money()} <b>{needed} Cʀᴇᴅɪᴛs Rᴇғᴜɴᴅᴇᴅ!</b>
+
+─────────────────────
+""", parse_mode='HTML')
+                return
+            
+            # Save to database
+            expiry = (datetime.now() + timedelta(days=30)).isoformat()
+            c.execute('''INSERT INTO user_vps 
+                        (user_id, vps_plan, vps_username, vps_password, vps_ram, vps_storage, vps_cpu, is_root, vps_expiry)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                     (user_id, plan['name'], vps_username, vps_password, 
+                      plan['ram'], plan['storage'], plan['cpu'], plan['is_root'], expiry))
+            conn.commit()
+            conn.close()
+            
+            root_status = "Root" if is_root else "Non-Root"
+            
+            text = f"""
+{self.e.party()} <b>VPS Cʀᴇᴀᴛᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b>
+
+─────────────────────
+
+{self.e.diamond()} Pʟᴀɴ: {plan['emoji']} {plan['name']}
+{self.e.user()} Usᴇʀɴᴀᴍᴇ: {result['username']}
+{self.e.lock()} Pᴀssᴡᴏʀᴅ: <code>{result['password']}</code>
+{self.e.info()} Hᴏsᴛ: {result['host']}
+{self.e.bolt()} Pᴏʀᴛ: {result['port']}
+{self.e.sparkle()} RAM: {plan['ram']}GB
+{self.e.star()} Sᴛᴏʀᴀɢᴇ: {plan['storage']}GB
+{self.e.fire()} CPU: {plan['cpu']} Cᴏʀᴇs
+{self.e.crown()} Tʏᴘᴇ: {root_status}
+
+{self.e.rocket()} Ssʜ Cᴏᴍᴍᴀɴᴅ:
+<code>ssh {result['username']}@{result['host']}</code>
+
+{self.e.warning()} Cʜᴀɴɢᴇ Pᴀssᴡᴏʀᴅ Aғᴛᴇʀ Lᴏɢɪɴ!
+{self.e.calendar()} Exᴘɪʀᴇs Iɴ 30 Dᴀʏs
+
+─────────────────────
+
+{self.e.sparkle()} Tʜᴀɴᴋs Fᴏʀ Usɪɴɢ Oᴜʀ Sᴇʀᴠɪᴄᴇ! {self.e.sparkle()}
+"""
+            await query.edit_message_text(text, parse_mode='HTML')
+            
+            # Send feedback to channel
+            async def send_feedback():
+                try:
+                    username = update.effective_user.username or "NoUsername"
+                    full_name = update.effective_user.full_name or "Unknown"
+                    
+                    feedback_text = f"""
+{self.e.rocket()} <b>VPS Cʀᴇᴀᴛᴇᴅ Sᴜᴄᴄᴇssғᴜʟʟʏ!</b>
+
+─────────────────────
+
+{self.e.user()} Nᴀᴍᴇ - {full_name}
+{self.e.user()} Usᴇʀɴᴀᴍᴇ - @{username}
+{self.e.info()} Usᴇʀɪᴅ - {user_id}
+{self.e.diamond()} Vᴘs - {plan['emoji']} {plan['name']}
+
+─────────────────────
+
+{self.e.sparkle()} Tʜᴀɴᴋs Fᴏʀ Usɪɴɢ Oᴜʀ Sᴇʀᴠɪᴄᴇ! {self.e.sparkle()}
+"""
+                    await self.application.bot.send_message(
+                        chat_id=VPS_FEEDBACK_CHANNEL,
+                        text=feedback_text,
+                        parse_mode='HTML'
+                    )
+                except Exception as e:
+                    print(f"Feedback error: {e}")
+            
+            asyncio.create_task(send_feedback())
+            
+        except Exception as e:
+            print(f"VPS creation error: {e}")
+            await query.edit_message_text(f"""
+{self.e.warning()} <b>Eʀʀᴏʀ!</b>
+
+─────────────────────
+
+❌ {str(e)}
+
+─────────────────────
+""", parse_mode='HTML')
+    
+    # ==================== MY VPS ====================
+    async def my_vps(self, update):
+        if not update.effective_user or not update.message:
+            return
+            
+        user_id = update.effective_user.id
+        vps_list = self.get_user_vps(user_id)
+        
+        if not vps_list:
+            await update.message.reply_text(f"{self.e.warning()} Nᴏ VPS Fᴏᴜɴᴅ!\n\n{self.e.info()} Usᴇ <b>Cʀᴇᴀᴛᴇ Vᴘs</b> Tᴏ Cʀᴇᴀᴛᴇ Oɴᴇ.", parse_mode='HTML')
+            return
+        
+        text = f"{self.e.diamond()} <b>Yᴏᴜʀ VPS Lɪsᴛ ({len(vps_list)} VPS)</b>\n\n"
+        
+        for i, vps in enumerate(vps_list, 1):
+            plan, username, password, ram, storage, cpu, is_root, created, expiry = vps
+            
+            if "Bronze" in plan:
+                emoji = self.e.bronze()
+            elif "Silver" in plan:
+                emoji = self.e.silver()
+            elif "Gold" in plan:
+                emoji = self.e.gold()
+            else:
+                emoji = self.e.box()
+            
+            root_status = "Root" if is_root else "Non-Root"
+            
+            text += f"""
+{emoji} <b>VPS #{i}</b>
+{self.e.plan()} Pʟᴀɴ: {plan}
+{self.e.user()} Usᴇʀɴᴀᴍᴇ: {username}
+{self.e.lock()} Pᴀssᴡᴏʀᴅ: <code>{password}</code>
+{self.e.info()} Hᴏsᴛ: {SERVER_IP}
+{self.e.bolt()} Pᴏʀᴛ: 22
+{self.e.sparkle()} RAM: {ram}GB
+{self.e.star()} Sᴛᴏʀᴀɢᴇ: {storage}GB
+{self.e.fire()} CPU: {cpu} Cᴏʀᴇs
+{self.e.crown()} Tʏᴘᴇ: {root_status}
+{self.e.calendar()} Exᴘɪʀʏ: {expiry}
+
+{self.e.rocket()} Ssʜ Cᴏᴍᴍᴀɴᴅ:
+<code>ssh {username}@{SERVER_IP}</code>
+
+─────────────────────
+"""
+        
+        await update.message.reply_text(text, parse_mode='HTML')
+    
+    # ==================== MY CREDIT ====================
+    async def my_credit(self, update):
+        if not update.effective_user or not update.message:
+            return
+            
+        credits = self.get_credits(update.effective_user.id)
+        refer_count = self.get_refer_count(update.effective_user.id)
+        
+        text = f"""
+{self.e.money()} <b>Yᴏᴜʀ Sᴛᴀᴛs</b>
+
+─────────────────────
+
+{self.e.money()} Cʀᴇᴅɪᴛs: {credits}
+{self.e.chart()} Rᴇғᴇʀʀᴀʟs: {refer_count}
+{self.e.star()} 1 Rᴇғᴇʀʀᴀʟ = 1 Cʀᴇᴅɪᴛ
+
+─────────────────────
+"""
+        await update.message.reply_text(text, parse_mode='HTML')
+    
+    # ==================== LEADERBOARD ====================
+    async def leaderboard(self, update):
+        if not update.effective_user or not update.message:
+            return
+            
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        c.execute('''SELECT username, refer_count, credits FROM users ORDER BY refer_count DESC LIMIT 10''')
+        top_users = c.fetchall()
+        conn.close()
+        
+        text = f"{self.e.leader()} <b>Lᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>\n\n"
+        for i, (username, ref_count, credits) in enumerate(top_users, 1):
+            if i == 1:
+                medal = "🥇"
+            elif i == 2:
+                medal = "🥈"
+            elif i == 3:
+                medal = "🥉"
+            else:
+                medal = f"{i}."
+            text += f"{medal} @{username or 'Unknown'}\n   {self.e.chart()} Rᴇғ: {ref_count} | {self.e.money()} Cʀᴇᴅ: {credits}\n"
+        await update.message.reply_text(text, parse_mode='HTML')
+    
+    # ==================== ADMIN PANEL ====================
+    async def admin_panel(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if not update.effective_user or not update.message:
+            return
+            
+        if update.effective_user.id not in ADMIN_IDS:
+            await update.message.reply_text(f"{self.e.warning()} Uɴᴀᴜᴛʜᴏʀɪᴢᴇᴅ!", parse_mode='HTML')
+            return
+            
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT COUNT(*) FROM users")
+        total_users = c.fetchone()[0]
+        c.execute("SELECT COUNT(*) FROM user_vps")
+        total_vps = c.fetchone()[0]
+        conn.close()
+        
+        text = f"""
+{self.e.admin()} <b>Aᴅᴍɪɴ Pᴀɴᴇʟ</b>
+
+─────────────────────
+
+👥 Tᴏᴛᴀʟ Usᴇʀs: {total_users}
+💻 Tᴏᴛᴀʟ VPS: {total_vps}
+
+─────────────────────
+
+<b>📌 User Management</b>
+/addcredits [ID] [Amt] - Aᴅᴅ Cʀᴇᴅɪᴛs
+/removecredits [ID] [Amt] - Rᴇᴍᴏᴠᴇ Cʀᴇᴅɪᴛs
+/ban [ID] ban/unban - Bᴀɴ/Uɴʙᴀɴ
+/usercredits [ID] - Cʜᴇᴄᴋ Usᴇʀ
+
+<b>📢 Broadcast</b>
+/broadcast [message] - Sᴇɴᴅ Tᴏ Aʟʟ Usᴇʀs
+
+<b>🔗 Channel Management</b>
+/addchannel [Name] - Aᴅᴅ Exᴛʀᴀ Cʜᴀɴɴᴇʟ
+/removechannel [Name] - Rᴇᴍᴏᴠᴇ Cʜᴀɴɴᴇʟ
+/listchannels - Vɪᴇᴡ Aʟʟ Cʜᴀɴɴᴇʟs
+
+<b>⚙️ Settings</b>
+/toggleforce - Eɴᴀʙʟᴇ/Dɪsᴀʙʟᴇ Fᴏʀᴄᴇ Jᴏɪɴ
+
+<b>📊 Stats</b>
+/stats - Vɪᴇᴡ Sᴛᴀᴛs
+/users - Vɪᴇᴡ Usᴇʀs
+
+<b>🖥️ Server Info</b>
+/vpsinfo - Sᴇʀᴠᴇʀ Iɴғᴏ
+
+<b>🚨 Danger</b>
+/resetall confirm - Rᴇsᴇᴛ Aʟʟ Dᴀᴛᴀ
+"""
+        await update.message.reply_text(text, parse_mode='HTML')
+    
+    # ==================== ADMIN COMMANDS ====================
+    async def admin_stats(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if update.effective_user.id not in ADMIN_IDS: return
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT COUNT(*) FROM users")
+        total_users = c.fetchone()[0]
+        c.execute("SELECT COUNT(*) FROM user_vps")
+        total_vps = c.fetchone()[0]
+        c.execute("SELECT SUM(credits) FROM users")
+        total_credits = c.fetchone()[0] or 0
+        conn.close()
+        await update.message.reply_text(f"{self.e.chart()} Sᴛᴀᴛs:\nUsᴇʀs: {total_users}\nVPS: {total_vps}\nCʀᴇᴅɪᴛs: {total_credits}", parse_mode='HTML')
+    
+    async def users_cmd(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if update.effective_user.id not in ADMIN_IDS: return
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT user_id, username, refer_count, credits FROM users ORDER BY created_at DESC LIMIT 20")
+        users = c.fetchall()
+        conn.close()
+        text = f"{self.e.user()} Usᴇʀs (ʟᴀᴛᴇsᴛ 20)\n\n"
+        for uid, uname, refs, creds in users:
+            text += f"🆔 {uid} | @{uname or 'Unknown'} | 📊{refs} | 💰{creds}\n"
+        await update.message.reply_text(text, parse_mode='HTML')
+    
+    async def add_credits_cmd(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if update.effective_user.id not in ADMIN_IDS: return
+        try:
+            target_id = int(context.args[0])
+            amount = int(context.args[1])
+            conn = self.get_db_connection()
+            c = conn.cursor()
+            c.execute("SELECT user_id FROM users WHERE user_id=?", (target_id,))
+            if not c.fetchone():
+                c.execute("INSERT INTO users (user_id, username) VALUES (?, ?)", (target_id, f"User_{target_id}"))
+            c.execute("UPDATE users SET credits = credits + ? WHERE user_id=?", (amount, target_id))
+            conn.commit()
+            conn.close()
+            await update.message.reply_text(f"{self.e.check()} +{amount} Cʀᴇᴅɪᴛs ➜ {target_id}", parse_mode='HTML')
+        except:
+            await update.message.reply_text(f"{self.e.warning()} Usᴇ: /addcredits [ID] [Amt]", parse_mode='HTML')
+    
+    async def remove_credits_cmd(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if update.effective_user.id not in ADMIN_IDS: return
+        try:
+            target_id = int(context.args[0])
+            amount = int(context.args[1])
+            conn = self.get_db_connection()
+            c = conn.cursor()
+            c.execute("UPDATE users SET credits = MAX(0, credits - ?) WHERE user_id=?", (amount, target_id))
+            conn.commit()
+            conn.close()
+            await update.message.reply_text(f"{self.e.check()} -{amount} Cʀᴇᴅɪᴛs ➜ {target_id}", parse_mode='HTML')
+        except:
+            await update.message.reply_text(f"{self.e.warning()} Usᴇ: /removecredits [ID] [Amt]", parse_mode='HTML')
+    
+    async def ban_user_cmd(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if update.effective_user.id not in ADMIN_IDS: return
+        try:
+            target_id = int(context.args[0])
+            action = context.args[1].lower()
+            ban_val = 1 if action == "ban" else 0
+            conn = self.get_db_connection()
+            c = conn.cursor()
+            c.execute("SELECT user_id FROM users WHERE user_id=?", (target_id,))
+            if not c.fetchone():
+                c.execute("INSERT INTO users (user_id, username) VALUES (?, ?)", (target_id, f"User_{target_id}"))
+            c.execute("UPDATE users SET is_banned = ? WHERE user_id=?", (ban_val, target_id))
+            conn.commit()
+            conn.close()
+            await update.message.reply_text(f"{self.e.check()} Usᴇʀ {target_id}: {action}", parse_mode='HTML')
+        except:
+            await update.message.reply_text(f"{self.e.warning()} Usᴇ: /ban [ID] ban/unban", parse_mode='HTML')
+    
+    async def admin_usercredits(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if update.effective_user.id not in ADMIN_IDS: return
+        try:
+            user_id = int(context.args[0])
+            conn = self.get_db_connection()
+            c = conn.cursor()
+            c.execute("SELECT username, credits, refer_count, is_verified FROM users WHERE user_id=?", (user_id,))
+            user = c.fetchone()
+            conn.close()
+            if not user:
+                await update.message.reply_text(f"{self.e.warning()} Usᴇʀ Nᴏᴛ Fᴏᴜɴᴅ!", parse_mode='HTML')
+                return
+            verified = "✅" if user[3] == 1 else "❌"
+            await update.message.reply_text(f"""
+{self.e.user()} <b>Usᴇʀ Cʀᴇᴅɪᴛs</b>
+👤 @{user[0]}
+💰 {user[1]}
+📊 {user[2]}
+🔐 {verified}
+""", parse_mode='HTML')
+        except:
+            await update.message.reply_text(f"{self.e.warning()} Iɴᴠᴀʟɪᴅ Iɴᴘᴜᴛ!", parse_mode='HTML')
+    
+    async def admin_toggleforce(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if update.effective_user.id not in ADMIN_IDS: return
+        current = self.is_force_join_enabled()
+        new_val = 0 if current else 1
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        c.execute("UPDATE settings SET value=? WHERE key='force_join_enabled'", (str(new_val),))
+        conn.commit()
+        conn.close()
+        status = "Eɴᴀʙʟᴇᴅ" if new_val == 1 else "Dɪsᴀʙʟᴇᴅ"
+        await update.message.reply_text(f"{self.e.check()} Fᴏʀᴄᴇ Jᴏɪɴ {status}!", parse_mode='HTML')
+    
+    async def admin_resetall(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if update.effective_user.id not in ADMIN_IDS: return
+        if len(context.args) == 1 and context.args[0].lower() == "confirm":
+            conn = self.get_db_connection()
+            c = conn.cursor()
+            c.execute("DELETE FROM users")
+            c.execute("DELETE FROM user_vps")
+            c.execute("DELETE FROM referrals")
+            c.execute("DELETE FROM settings")
+            c.execute("DELETE FROM extra_channels")
+            conn.commit()
+            conn.close()
+            await update.message.reply_text(f"{self.e.warning()} <b>Aʟʟ Dᴀᴛᴀ Rᴇsᴇᴛ!</b>", parse_mode='HTML')
+            return
+        await update.message.reply_text(f"""
+{self.e.warning()} <b>⚠️ Dᴀɴɢᴇʀ!</b>
+Tʜɪs ᴡɪʟʟ ᴅᴇʟᴇᴛᴇ Aʟʟ ᴅᴀᴛᴀ!
+<code>/resetall confirm</code>
+""", parse_mode='HTML')
+    
+    async def vps_info_cmd(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if update.effective_user.id not in ADMIN_IDS:
+            await update.message.reply_text(f"{self.e.warning()} Uɴᴀᴜᴛʜᴏʀɪᴢᴇᴅ!", parse_mode='HTML')
+            return
+        
+        info = self.vps_manager.get_server_stats()
+        
+        text = f"""
+{self.e.admin()} <b>🖥️ Sᴇʀᴠᴇʀ Iɴғᴏʀᴍᴀᴛɪᴏɴ</b>
+
+─────────────────────
+
+{self.e.info()} <b>IP:</b> <code>{SERVER_IP}</code>
+{self.e.bolt()} <b>OS:</b> {info.get('os', 'N/A')}
+
+─────────────────────
+
+{self.e.fire()} <b>📊 Cᴘᴜ</b>
+• Cᴏʀᴇs: <code>{info.get('cpu_cores', 'N/A')}</code>
+• Lᴏᴀᴅ: <code>{info.get('load', 'N/A')}</code>
+
+{self.e.diamond()} <b>💾 Rᴀᴍ</b>
+• Tᴏᴛᴀʟ: <code>{info.get('ram', {}).get('total', 'N/A')}</code>
+• Usᴇᴅ: <code>{info.get('ram', {}).get('used', 'N/A')}</code>
+• Fʀᴇᴇ: <code>{info.get('ram', {}).get('free', 'N/A')}</code>
+
+{self.e.star()} <b>📦 Sᴛᴏʀᴀɢᴇ</b>
+• Tᴏᴛᴀʟ: <code>{info.get('storage', {}).get('total', 'N/A')}</code>
+• Usᴇᴅ: <code>{info.get('storage', {}).get('used', 'N/A')}</code>
+• Fʀᴇᴇ: <code>{info.get('storage', {}).get('free', 'N/A')}</code>
+• Usᴀɢᴇ: <code>{info.get('storage', {}).get('percent', 'N/A')}</code>
+
+{self.e.calendar()} <b>⏰ Uᴘᴛɪᴍᴇ</b>
+<code>{info.get('uptime', 'N/A')}</code>
+
+─────────────────────
+"""
+        await update.message.reply_text(text, parse_mode='HTML')
+    
+    # ==================== BROADCAST ====================
+    async def broadcast_cmd(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if update.effective_user.id not in ADMIN_IDS:
+            await update.message.reply_text(f"{self.e.warning()} Aᴅᴍɪɴ Oɴʟʏ!", parse_mode='HTML')
+            return
+        
+        broadcast_msg = None
+        broadcast_entities = None
+        
+        if update.message.reply_to_message:
+            replied = update.message.reply_to_message
+            if replied.text:
+                broadcast_msg = replied.text
+                broadcast_entities = replied.entities
+            elif replied.caption:
+                broadcast_msg = replied.caption
+                broadcast_entities = replied.caption_entities
+            else:
+                await update.message.reply_text(f"{self.e.warning()} Pʟᴇᴀsᴇ ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴍᴇssᴀɢᴇ!", parse_mode='HTML')
+                return
+        else:
+            parts = update.message.text.split(maxsplit=1)
+            if len(parts) < 2:
+                await update.message.reply_text(f"{self.e.admin()} Usᴇ: <code>/broadcast [Mᴇssᴀɢᴇ]</code>", parse_mode='HTML')
+                return
+            broadcast_msg = parts[1]
+        
+        conn = self.get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT user_id FROM users")
+        users = c.fetchall()
+        conn.close()
+        
+        total = len(users)
+        success_count = 0
+        fail_count = 0
+        
+        if total == 0:
+            await update.message.reply_text(f"{self.e.warning()} Nᴏ ᴜsᴇʀs ғᴏᴜɴᴅ!", parse_mode='HTML')
+            return
+        
+        progress_msg = await update.message.reply_text(f"""
+{self.e.party()} <b>📢 Bʀᴏᴀᴅᴄᴀsᴛ Sᴛᴀʀᴛᴇᴅ!</b>
+📨 Tᴏᴛᴀʟ: {total}
+⏳ Pʀᴏɢʀᴇss: 0/{total}
+""", parse_mode='HTML')
+        
+        for idx, (user_id,) in enumerate(users, 1):
+            try:
+                if broadcast_entities:
+                    await self.application.bot.send_message(
+                        chat_id=user_id,
+                        text=broadcast_msg,
+                        entities=broadcast_entities,
+                        parse_mode=None,
+                        disable_notification=True
+                    )
+                else:
+                    await self.application.bot.send_message(
+                        chat_id=user_id,
+                        text=broadcast_msg,
+                        parse_mode='HTML',
+                        disable_notification=True
+                    )
+                success_count += 1
+            except:
+                fail_count += 1
+            
+            if idx % 20 == 0 or idx == total:
+                try:
+                    await progress_msg.edit_text(f"""
+{self.e.party()} <b>📢 Bʀᴏᴀᴅᴄᴀsᴛ Iɴ Pʀᴏɢʀᴇss...</b>
+📨 Tᴏᴛᴀʟ: {total}
+✅ Sᴜᴄᴄᴇss: {success_count}
+❌ Fᴀɪʟᴇᴅ: {fail_count}
+⏳ Pʀᴏɢʀᴇss: {idx}/{total}
+""", parse_mode='HTML')
+                except:
+                    pass
+            
+            await asyncio.sleep(0.03)
+        
+        await progress_msg.edit_text(f"""
+{self.e.party()} <b>✅ Bʀᴏᴀᴅᴄᴀsᴛ Cᴏᴍᴘʟᴇᴛᴇᴅ!</b>
+━━━━━━━━━━━━━━━━━━━━━━
+📨 Tᴏᴛᴀʟ Usᴇʀs: {total}
+✅ Sᴜᴄᴄᴇss: {success_count}
+❌ Fᴀɪʟᴇᴅ: {fail_count}
+━━━━━━━━━━━━━━━━━━━━━━
+""", parse_mode='HTML')
+    
+    # ==================== CHANNEL MANAGEMENT ====================
+    async def add_channel_cmd(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if update.effective_user.id not in ADMIN_IDS: return
+        if len(context.args) != 1:
+            await update.message.reply_text(f"{self.e.warning()} Usᴇ: <code>/addchannel [ChannelName]</code>", parse_mode='HTML')
+            return
+        channel_name = context.args[0].strip().replace('@', '')
+        success, msg = self.add_extra_channel(channel_name)
+        await update.message.reply_text(msg, parse_mode='HTML')
+    
+    async def remove_channel_cmd(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if update.effective_user.id not in ADMIN_IDS: return
+        if len(context.args) != 1:
+            await update.message.reply_text(f"{self.e.warning()} Usᴇ: <code>/removechannel [ChannelName]</code>", parse_mode='HTML')
+            return
+        channel_name = context.args[0].strip().replace('@', '')
+        if channel_name in PERMANENT_CHANNELS:
+            await update.message.reply_text(f"{self.e.warning()} ❌ Cannot remove permanent channel!", parse_mode='HTML')
+            return
+        success, msg = self.remove_extra_channel(channel_name)
+        await update.message.reply_text(msg, parse_mode='HTML')
+    
+    async def list_channels_cmd(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if update.effective_user.id not in ADMIN_IDS: return
+        text = self.list_channels()
+        await update.message.reply_text(text, parse_mode='HTML')
+
+# ==================== MAIN ====================
+def main():
+    bot = VPSBot()
+    application = Application.builder().token(BOT_TOKEN).build()
+    bot.application = application
+    
+    # User Commands
+    application.add_handler(CommandHandler("start", bot.start))
+    application.add_handler(CommandHandler("referral", bot.referral_cmd))
+    
+    # Admin Commands
+    application.add_handler(CommandHandler("admin", bot.admin_panel))
+    application.add_handler(CommandHandler("stats", bot.admin_stats))
+    application.add_handler(CommandHandler("users", bot.users_cmd))
+    application.add_handler(CommandHandler("addcredits", bot.add_credits_cmd))
+    application.add_handler(CommandHandler("removecredits", bot.remove_credits_cmd))
+    application.add_handler(CommandHandler("ban", bot.ban_user_cmd))
+    application.add_handler(CommandHandler("usercredits", bot.admin_usercredits))
+    application.add_handler(CommandHandler("toggleforce", bot.admin_toggleforce))
+    application.add_handler(CommandHandler("resetall", bot.admin_resetall))
+    application.add_handler(CommandHandler("vpsinfo", bot.vps_info_cmd))
+    application.add_handler(CommandHandler("broadcast", bot.broadcast_cmd))
+    application.add_handler(CommandHandler("addchannel", bot.add_channel_cmd))
+    application.add_handler(CommandHandler("removechannel", bot.remove_channel_cmd))
+    application.add_handler(CommandHandler("listchannels", bot.list_channels_cmd))
+    
+    # Button Handlers
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, bot.handle_buttons))
+    
+    # Callback Handlers
+    application.add_handler(CallbackQueryHandler(bot.claim_vps, pattern="^claim_"))
+    application.add_handler(CallbackQueryHandler(bot.claim_vps, pattern="^confirm_"))
+    application.add_handler(CallbackQueryHandler(bot.claim_vps, pattern="^cancel"))
+    application.add_handler(CallbackQueryHandler(bot.verify_callback, pattern="^verify_"))
+    
+    print("""
+╔═══════════════════════════════════════════════════════════╗
+║  🚀 VPS REFERRAL BOT STARTED!                            ║
+║  🌐 Server: 172.105.52.70                                ║
+║  📋 Plans: Bronze | Silver | Gold                       ║
+║  ✅ All Premium Emoji Buttons Working                    ║
+║  🔧 Get VPS → Create VPS                                ║
+║  ⭐ Referral Credit Only After Verification              ║
+║  📢 Channel Notification Format Fixed                    ║
+║  ⚡ Fast Response                                        ║
+╚═══════════════════════════════════════════════════════════╝
+    """)
+    
+    application.run_polling(allowed_updates=Update.ALL_TYPES)
+
+if __name__ == "__main__":
+    main()
